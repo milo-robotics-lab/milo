@@ -4,9 +4,10 @@ HEADERS := $(wildcard core_systems/*.h)
 CORE_OBJECTS := build/Subscription.o build/ComponentManager.o
 
 .PHONY: test
-test: build/BusTest build/LifecycleTest
+test: build/BusTest build/LifecycleTest build/SubscriptionTest
 	./build/BusTest
 	./build/LifecycleTest
+	./build/SubscriptionTest
 
 ifeq ($(shell uname -s),Darwin)
 GTEST_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix googletest)
@@ -22,3 +23,7 @@ build/%.o: core_systems/%.cpp $(HEADERS) | build
 
 build:
 	mkdir -p $@
+
+.PHONY: demo
+demo: build/SubscriptionTest
+	./build/SubscriptionTest
