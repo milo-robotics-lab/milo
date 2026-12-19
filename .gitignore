@@ -1,1 +1,10 @@
 /build/
+
+# ML models
+models/
+
+#log
+logs/
+
+#test main file
+/main.cpp

@@ -27,3 +27,51 @@ build:
 .PHONY: demo
 demo: build/SubscriptionTest
 	./build/SubscriptionTest
+
+
+# Logger
+LOGGER_SRC := common/logging/LoggerManager.cpp
+LOGGER_HEADERS := $(wildcard common/logging/*.h common/errors/*.h)
+LOGGER_OBJECTS := build/LoggerManager.o
+
+SPDLOG_CPPFLAGS := $(shell pkg-config --cflags spdlog)
+SPDLOG_LDLIBS := $(shell pkg-config --libs spdlog)
+
+build/LoggerManager.o: $(LOGGER_SRC) $(LOGGER_HEADERS) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. $(SPDLOG_CPPFLAGS) -c $< -o $@
+
+# Logger tests
+build/LoggerTest: common/logging/test/LoggerTest.cpp $(LOGGER_OBJECTS) core_systems/Subscription.cpp | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
+	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
+	$< $(LOGGER_OBJECTS) core_systems/Subscription.cpp \
+	-o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
+
+.PHONY: test-logger
+test-logger: build/LoggerTest
+	./build/LoggerTest
+
+# Component integration tests
+CORE_SRC := core_systems/ComponentManager.cpp core_systems/Subscription.cpp
+MOBILE_SRC := mobile/MobileBridge.cpp
+
+build/LoggerComponentTest: common/logging/test/LoggerComponentTest.cpp $(LOGGER_SRC) $(CORE_SRC) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
+	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
+	$^ -o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
+
+build/MobileBridgeTest: mobile/test/MobileBridgeTest.cpp $(MOBILE_SRC) $(CORE_SRC) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
+	$(GTEST_CPPFLAGS) \
+	$^ -o $@ $(GTEST_LDLIBS)
+
+build/LoggerBusIntegrationTest: common/logging/test/LoggerBusIntegrationTest.cpp $(LOGGER_SRC) $(MOBILE_SRC) $(CORE_SRC) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
+	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
+	$^ -o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
+
+.PHONY: test-components
+test-components: build/LoggerComponentTest build/MobileBridgeTest build/LoggerBusIntegrationTest
+	./build/LoggerComponentTest
+	./build/MobileBridgeTest
+	./build/LoggerBusIntegrationTest
