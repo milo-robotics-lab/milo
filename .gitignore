@@ -2,3 +2,6 @@
 
 # ML models
 models/
+
+#log
+logs/

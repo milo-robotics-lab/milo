@@ -9,6 +9,9 @@ RUN apt-get update && apt-get install -y \
     git \
     gdb \
     libgtest-dev \
+    libspdlog-dev \
+    libfmt-dev \
+    pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
