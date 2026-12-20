@@ -39,8 +39,8 @@ public:
         get_logger().set_logger(name, configs);
     }
 
-    void report(const std::string& name, const ErrorCode& code) {
-        get_logger().report(name, code);
+    void report(const std::string& name, const ErrorCode& code, const std::string& additional_message="") {
+        get_logger().report(name, code, additional_message);
     }
 
 private:
