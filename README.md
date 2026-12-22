@@ -91,7 +91,7 @@ run these commands from the repository root, adjusting the Isaac Sim path
 if needed.
 
 ```powershell
-C:\isaacsim\python.bat simulation\MiloModel.py
+C:\isaacsim\python.bat simulation\MiloSimModel.py
 wsl.exe -- make -j4 test build/CameraViewer
 python simulation/WslViewer.py
 ```
