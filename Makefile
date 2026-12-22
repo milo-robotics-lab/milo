@@ -12,8 +12,11 @@ test: $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest
 	./build/SubscriptionTest
 
 ifeq ($(shell uname -s),Darwin)
+SDL2_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix sdl2)
 GTEST_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix googletest)
 endif
+SDL2_CPPFLAGS = $(if $(SDL2_PREFIX),-I$(SDL2_PREFIX)/include)
+SDL2_LDLIBS = $(if $(SDL2_PREFIX),-L$(SDL2_PREFIX)/lib) -lSDL2
 GTEST_CPPFLAGS = $(if $(GTEST_PREFIX),-I$(GTEST_PREFIX)/include)
 GTEST_LDLIBS = $(if $(GTEST_PREFIX),-L$(GTEST_PREFIX)/lib) -lgtest_main -lgtest
 
@@ -39,3 +42,6 @@ build/%.o: %.cpp $(ROBOT_HEADERS) | build
 
 build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) -o $@
+
+build/CameraViewer: $(wildcard viewer/*.cpp viewer/*.h) $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
+	$(CXX) $(CPPFLAGS) $(SDL2_CPPFLAGS) $(CXXFLAGS) -O2 $(filter %.cpp %.o,$^) $(SDL2_LDLIBS) -o $@
