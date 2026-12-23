@@ -5,12 +5,12 @@
 
 namespace milo {
 
-struct ErrorEvent {
+struct LogEvent {
     std::string source;
     std::string message;
 };
 
-inline constexpr Topic<ErrorEvent> ErrorTopic{
+inline constexpr Topic<LogEvent> LogTopic{
     "system.errors"
 };
 

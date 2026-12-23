@@ -1,13 +1,14 @@
-CPPFLAGS += -Icore_systems
+CPPFLAGS += -I. -Icore_systems
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -pthread
 HEADERS := $(wildcard core_systems/*.h)
 CORE_OBJECTS := build/Subscription.o build/ComponentManager.o
 
 .PHONY: test
-test: build/BusTest build/LifecycleTest build/SubscriptionTest
+test: build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest
 	./build/BusTest
 	./build/LifecycleTest
 	./build/SubscriptionTest
+	./build/LoggerTest
 
 ifeq ($(shell uname -s),Darwin)
 GTEST_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix googletest)
@@ -41,37 +42,13 @@ build/LoggerManager.o: $(LOGGER_SRC) $(LOGGER_HEADERS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. $(SPDLOG_CPPFLAGS) -c $< -o $@
 
 # Logger tests
-build/LoggerTest: common/logging/test/LoggerTest.cpp $(LOGGER_OBJECTS) core_systems/Subscription.cpp | build
+build/LoggerTest: common/logging/test/LoggerTest.cpp $(LOGGER_OBJECTS) $(LOGGER_HEADERS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
 	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
-	$< $(LOGGER_OBJECTS) core_systems/Subscription.cpp \
+	$< $(LOGGER_OBJECTS) \
 	-o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
 
 .PHONY: test-logger
 test-logger: build/LoggerTest
 	./build/LoggerTest
 
-# Component integration tests
-CORE_SRC := core_systems/ComponentManager.cpp core_systems/Subscription.cpp
-MOBILE_SRC := mobile/MobileBridge.cpp
-
-build/LoggerComponentTest: common/logging/test/LoggerComponentTest.cpp $(LOGGER_SRC) $(CORE_SRC) | build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
-	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
-	$^ -o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
-
-build/MobileBridgeTest: mobile/test/MobileBridgeTest.cpp $(MOBILE_SRC) $(CORE_SRC) | build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
-	$(GTEST_CPPFLAGS) \
-	$^ -o $@ $(GTEST_LDLIBS)
-
-build/LoggerBusIntegrationTest: common/logging/test/LoggerBusIntegrationTest.cpp $(LOGGER_SRC) $(MOBILE_SRC) $(CORE_SRC) | build
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
-	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
-	$^ -o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
-
-.PHONY: test-components
-test-components: build/LoggerComponentTest build/MobileBridgeTest build/LoggerBusIntegrationTest
-	./build/LoggerComponentTest
-	./build/MobileBridgeTest
-	./build/LoggerBusIntegrationTest

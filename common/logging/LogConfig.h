@@ -11,46 +11,45 @@
 
 namespace milo {
 
-struct ErrorCode {
+struct LogCode {
     std::type_index type;
     int value;
 
     template<typename E,
              typename = std::enable_if_t<std::is_enum_v<E>>>
-    ErrorCode(E code)
+    LogCode(E code)
         : type(typeid(E)),
           value(static_cast<int>(code)) {}
 
-    bool operator==(const ErrorCode& other) const {
+    bool operator==(const LogCode& other) const {
         return type == other.type && value == other.value;
     }
 };
 
-struct ErrorCodeHash {
-    std::size_t operator()(const ErrorCode& code) const {
+struct LogCodeHash {
+    std::size_t operator()(const LogCode& code) const {
         return code.type.hash_code() ^
                (std::hash<int>{}(code.value) << 1);
     }
 };
 
-struct ErrorConfig {
+struct LogConfig {
     spdlog::level::level_enum level;
     std::string message;
-    bool notify_user = false;
 };
 
-using ErrorConfigMap = std::unordered_map<ErrorCode, ErrorConfig, ErrorCodeHash>;
+using LogConfigMap = std::unordered_map<LogCode, LogConfig, LogCodeHash>;
 
 }
 
 template <>
-struct fmt::formatter<milo::ErrorCode> {
+struct fmt::formatter<milo::LogCode> {
     constexpr auto parse(fmt::format_parse_context& ctx) {
         return ctx.begin();
     }
 
     template <typename FormatContext>
-    auto format(const milo::ErrorCode& code, FormatContext& ctx) const {
+    auto format(const milo::LogCode& code, FormatContext& ctx) const {
         return fmt::format_to(
             ctx.out(),
             "[{}:{}]",

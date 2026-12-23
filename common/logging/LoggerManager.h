@@ -7,14 +7,15 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
+#include <spdlog/sinks/sink.h>
 
-#include "common/errors/ErrorConfig.h"
-#include "common/errors/ErrorNotifier.h"
+#include "common/logging/LogConfig.h"
 
 namespace milo {
 
 struct LoggerConfig {
-    spdlog::level::level_enum level = spdlog::level::info;
+    spdlog::level::level_enum level = spdlog::level::debug;
     bool console = true;
     std::size_t max_bytes = 5 * 1024 * 1024;
     std::size_t backup_count = 3;
@@ -23,23 +24,28 @@ struct LoggerConfig {
 
 struct LoggerEntry {
     std::shared_ptr<spdlog::logger> logger;
-    ErrorConfigMap error_configs;
+    LogConfigMap log_configs;
 };
 
 class LoggerManager {
 public:
-    explicit LoggerManager(std::filesystem::path log_dir, ErrorNotifier& notifier);
-    void set_logger(const std::string& name, const ErrorConfigMap& error_config, const LoggerConfig& logger_config=LoggerConfig{});
+    explicit LoggerManager(std::filesystem::path log_dir, const LoggerConfig& config = {});
+    void set_logger(const std::string& name, const LogConfigMap& log_configs={});
     LoggerEntry get_logger_entry(
         const std::string& name
     ) const;
-    void report(const std::string& name, const ErrorCode& code, const std::string& additional_message="");
+    std::shared_ptr<spdlog::logger> get_logger(
+        const std::string& name
+    ) const;
+    void report(const std::string& name, const LogCode& code, const std::string& additional_message="");
 protected:
 private:
     mutable std::mutex mutex_;
     std::filesystem::path log_dir_;
-    ErrorNotifier& notifier_;
     std::unordered_map<std::string, LoggerEntry> loggers_;
+
+    LoggerConfig config_;
+    std::vector<spdlog::sink_ptr> sinks_;
 };
 
 }
