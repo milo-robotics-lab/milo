@@ -194,6 +194,137 @@ On Windows, [WslDrive](simulation/WslDrive.py) forwards encoder measurements
 to Linux on 49002 and returns wheel targets to Windows on 49001. Video
 uses its existing independent pipe on 49000.
 
+#### LiDAR and IMU on the Bus
+
+[MiloSensors.py](simulation/MiloSensors.py) mounts both sensors for the
+BusDrive session. The same launch commands above start the receivers.
+The colored markers have collision shapes in this mode, with gaps between
+them. Both sensor frames use +X forward, +Y left and +Z up.
+
+| Bus topic | Type and receiver | Simulated measurement |
+| --- | --- | --- |
+| `imu/data` | [ImuData](sensor_drivers/ImuData.h) via [UdpImuReceiver](sensor_drivers/UdpImuReceiver.cpp) | Isaac IMU at the chassis center, sampled each physics step (60 Hz by default). XYZ acceleration in m/s² including gravity, angular velocity in rad/s and orientation quaternion in XYZW order. |
+| `lidar/scan` | [LidarScan](sensor_drivers/LidarScan.h) via [UdpLidarReceiver](sensor_drivers/UdpLidarReceiver.cpp) | Planar PhysX collision queries 0.165 m above the chassis center. Up to 10 scans per simulated second, 360 beams at 1° intervals, 0.10–12 m range. |
+
+Each scan samples one pose. Beam 0 points backward at −π radians, beam 180
+points forward and beam 270 points left. The scanner uses ideal distances
+without noise or rolling scan distortion. Building a persistent map is a later step.
+
+[WslDrive](simulation/WslDrive.py) relays one space-separated ASCII datagram
+per sample to the same localhost port in WSL. The receivers validate packets
+before publishing. A missing return is `-1` on the wire and positive infinity
+on the Bus.
+
+| UDP port | Fields in order |
+| --- | --- |
+| 49004 | `MI1 session sequence simulation_s imu_link ax ay az gx gy gz qx qy qz qw` |
+| 49005 | `LS1 session sequence simulation_s lidar_link angle_min_rad angle_increment_rad range_min_m range_max_m count ranges_m...` |
+
+Wheel feedback, scans and IMU samples share a session ID and physics clock.
+Each stream has its own increasing sequence. Receivers drop duplicates,
+out-of-order samples and packets from older sessions. Pause/Play preserves the
+session. Stop/Play starts a new one. Bus subscribers can miss samples if
+they process messages more slowly than the publisher.
+
+#### ROS 2 feedback
+
+The optional [Ros2Bridge](ros2/Ros2Bridge.cpp) runs inside Milo as
+`/milo_bridge`. It publishes from the Bus workers. The external
+[GoogleTest subscriber](ros2/test/Ros2DeliveryTest.cpp) links only ROS 2
+and GoogleTest. Both use local discovery in the same Ubuntu WSL instance.
+
+| Bus source | ROS topic | Message | Frame |
+| --- | --- | --- | --- |
+| `lidar/scan` | `/scan` | sensor_msgs/msg/LaserScan | lidar_link |
+| `imu/data` | `/imu/data` | sensor_msgs/msg/Imu | imu_link |
+| `wheel/odometry` | `/wheel/odometry` | nav_msgs/msg/Odometry | odom → base_link at the rear axle |
+| Wheel simulation time | `/clock` | rosgraph_msgs/msg/Clock | Simulation seconds |
+
+Build from the repository root in Ubuntu 24.04 with the ROS 2 Jazzy apt
+repository configured, SDL2 and GoogleTest development packages installed.
+
+```bash
+sudo apt install cmake ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node}
+source /opt/ros/jazzy/setup.bash
+cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
+cmake --build build/ros2 -j4
+```
+
+In PowerShell, run `python simulation/WslViewer.py --drive --ros2` as the
+only viewer. Launch RoomDrive in a separate terminal as described below.
+At the default starting pose, leave Milo stationary and run in WSL
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+./build/ros2/Ros2DeliveryTest --gtest_output=xml:build/RosDelivery.xml
+```
+
+For another stationary pose, set `MILO_EXPECT_FRONT_M` to the independently
+measured front range in metres. The test checks advancing timestamps,
+frame IDs, scan dimensions, front distance, gravity, gyro, odometry and clock.
+Scan and IMU subscribers use sensor-data QoS. Each scan represents one
+instant with a nominal 0.1 s period. Restarting Milo resets the wheel
+odometry origin. TF, calibrated covariances, fusion and SLAM remain pending.
+
+#### Furnished LiDAR room
+
+Keep `python simulation/WslViewer.py --drive` running and close any other
+Milo simulation first. With the generated model in place, launch from
+the repository root in a second PowerShell terminal.
+
+```powershell
+C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomDrive.py).Path
+```
+
+[MiloRoom.py](simulation/MiloRoom.py) builds an 8 × 6 m interior in the USD
+session layer. Launching the original `BusDrive.py` again restores the marker
+course. The overhead view looks down with +X to the right and +Y up. The
+ceiling and visible lintels are omitted so the robot stays visible as it
+passes through the doors. Furniture is stationary. The LiDAR sees the
+geometry at its scan height, including individual chair and table legs.
+The rug and floorboards share one smooth floor collider.
+
+**Try the loop.** Click the SDL viewer and drive straight through the 1.10 m
+opening. When the Isaac position panel reads about X = 2.7 m, release W,
+pivot right to face the bottom of the overhead view and drive to about
+Y = −1.95 m. Pivot right again and drive through the 0.90 m opening into
+the living area. Stop then Play in Isaac resets the starting pose.
+
+At rest, the center beam (`ranges_m[180]`) sees the cabinet panel about
+4.39 m ahead. Beam 125 looks 55° right through the narrower doorway to
+the south wall about 3.66 m away. The
+closest return at the start is a coffee table leg about 1.02 m away.
+
+To repeat the [live room checks](sensor_drivers/test/RoomScanTest.cpp),
+close the viewer, reset RoomDrive with Stop then Play and run
+`python simulation/WslDrive.py`. In another terminal, run
+
+```powershell
+wsl.exe -- make build/RoomScanTest
+wsl.exe -- env MILO_TEST_ROOM=1 ./build/RoomScanTest
+```
+
+The first test checks the starting scan. The second drives through both
+doorways using IMU heading and LiDAR distances on a fixed route. Reset
+the simulation and stop the relay before restarting the viewer. These
+checks use the default room dimensions and require no ROS installation.
+
+#### Check sensors and steering on the marker course
+
+Both optional tests move Milo. Close the SDL viewer, use **Stop** then
+**Play** in BusDrive to restore the default starting pose, and run
+`python simulation/WslDrive.py` in place of the viewer. In another
+PowerShell terminal at the repository root, run the
+[live sensor test](sensor_drivers/test/SimulatedSensorsTest.cpp). It checks
+the front marker distance and gravity at rest, then compares the change
+in range and gyro rate against wheel odometry during a drive and turn.
+
+```powershell
+wsl.exe -- make build/SimulatedSensorsTest
+wsl.exe -- env MILO_TEST_ISAAC=1 ./build/SimulatedSensorsTest
+```
+
 The optional [SDL steering test](viewer/test/SdlDriveInputTest.cpp) moves
 Milo through W → W+D → W → stop and checks measured wheel odometry.
 With BusDrive.py running near the center of the floor, close the viewer
@@ -234,7 +365,7 @@ The panel reports commanded speeds. Adjust `SPEED` and `TURN_RATE` in
 the defaults of 0.35 m/s and 1.6 rad/s. Opening the USD alone loads the
 model without keyboard controls.
 
-Colored markers
+In standalone mode the LiDAR and IMU are disabled. Colored markers
 just outside the floor provide visual references. In this mode they have
 no collision shapes and will not prevent Milo from driving off the edge.
 They exist only in the driving session. The separate viewer always follows

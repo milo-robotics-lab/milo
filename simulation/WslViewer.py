@@ -7,8 +7,8 @@ import subprocess
 import sys
 
 OPTIONS = sys.argv[1:]
-if OPTIONS not in ([], ["--drive"]):
-    sys.exit("Usage: WslViewer.py [--drive]")
+if OPTIONS not in ([], ["--drive"], ["--drive", "--ros2"]):
+    sys.exit("Usage: WslViewer.py [--drive [--ros2]]")
 
 ADDRESS = ("127.0.0.1", 49000)
 SIZE = 57614
@@ -48,6 +48,10 @@ def linux():
     import select
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target:
         command = ["./build/CameraViewer", *OPTIONS]
+        if "--ros2" in OPTIONS:
+            command = ["bash", "-c", "source /opt/ros/jazzy/setup.bash && "
+                       "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST && "
+                       "exec ./build/ros2/CameraViewerRos --drive"]
         with subprocess.Popen(command, stdin=subprocess.DEVNULL) as viewer:
             while viewer.poll() is None:
                 if not select.select([sys.stdin.buffer], [], [], 0.25)[0]:
