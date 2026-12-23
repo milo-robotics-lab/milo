@@ -10,7 +10,7 @@ namespace milo {
 
 class CameraComponent : public ComponentInterface {
 public:
-    explicit CameraComponent(std::string source, std::string frame_id, LoggerComponent& logger);
+    explicit CameraComponent(std::string source, std::string frame_id, LoggerManager& logger);
     ~CameraComponent() override;
     void start(Bus& bus) override;
     void stop() noexcept override;
@@ -19,7 +19,7 @@ private:
 
     CameraCapture camera_;
     std::string frame_id_ = "";
-    LoggerComponent& logger_;
+    LoggerManager& logger_;
     Bus* bus_;
     std::thread capture_thread_;
     std::atomic<bool> running_{false};

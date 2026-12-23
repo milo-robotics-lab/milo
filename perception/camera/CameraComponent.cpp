@@ -1,6 +1,6 @@
 #include "CameraComponent.h"
 #include "CameraFrame.h"
-#include "common/errors/CameraError.h"
+#include "perception/camera/CameraLog.h"
 
 #include <opencv2/imgproc.hpp>
 
@@ -16,7 +16,7 @@ namespace milo {
 CameraComponent::CameraComponent(
     std::string source, 
     std::string frame_id,
-    LoggerComponent& logger
+    LoggerManager& logger
 ) : camera_(std::move(source), logger), frame_id_(std::move(frame_id)), logger_(logger)
 {
 }
@@ -66,7 +66,7 @@ void CameraComponent::stop() noexcept
 
     try {
         camera_.close();
-        logger_.report("camera_component", CameraError::CaptureStopped, "Camera Component stopped.");
+        logger_.report("camera_component", CameraInfo::CaptureStopped, "Camera Component stopped.");
     } catch(...) {
 
     }
@@ -76,7 +76,7 @@ void CameraComponent::stop() noexcept
 
 void CameraComponent::capture_loop()
 {
-    logger_.report("camera_component", CameraError::CaptureStarted, "Capture loop thread started");
+    logger_.report("camera_component", CameraInfo::CaptureStarted, "Capture loop thread started");
     try {
         while(running_.load()) 
         {
@@ -110,11 +110,11 @@ void CameraComponent::capture_loop()
             {
                 break;
             }
-            logger_.report("camera_component", CameraError::FramePublished);
+            logger_.report("camera_component", CameraTrace::FramePublished);
             bus_ -> publish(camera_frames, camera_frame);
         }
     } catch (const std::exception& e) {
-        logger_.report("camera_component", CameraError::CameraThreadCrashed, e.what());
+        logger_.report("camera_component", CameraCritical::CameraThreadCrashed, e.what());
     }
     
     running_.store(false);
