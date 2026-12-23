@@ -6,6 +6,10 @@ import socket
 import subprocess
 import sys
 
+OPTIONS = sys.argv[1:]
+if OPTIONS not in ([], ["--drive"]):
+    sys.exit("Usage: WslViewer.py [--drive]")
+
 ADDRESS = ("127.0.0.1", 49000)
 SIZE = 57614
 
@@ -16,9 +20,16 @@ def windows():
         source.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4194304)
         source.bind(ADDRESS)
         source.settimeout(0.25)
-        with subprocess.Popen(["wsl.exe", "--", "python3", "simulation/WslViewer.py"],
+        if OPTIONS:
+            relay = resources.enter_context(subprocess.Popen(
+                [sys.executable, str(Path(__file__).with_name("WslDrive.py"))]))
+            resources.callback(lambda: relay.terminate() if relay.poll() is None else None)
+        with subprocess.Popen(["wsl.exe", "--", "python3", "simulation/WslViewer.py", *OPTIONS],
                               cwd=Path(__file__).resolve().parents[1], stdin=subprocess.PIPE) as child:
             while child.poll() is None:
+                if OPTIONS and relay.poll() is not None:
+                    child.stdin.close()
+                    raise RuntimeError("Drive relay stopped")
                 try:
                     packet = source.recv(65535)
                 except socket.timeout:
@@ -36,7 +47,7 @@ def windows():
 def linux():
     import select
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target:
-        command = ["./build/CameraViewer"]
+        command = ["./build/CameraViewer", *OPTIONS]
         with subprocess.Popen(command, stdin=subprocess.DEVNULL) as viewer:
             while viewer.poll() is None:
                 if not select.select([sys.stdin.buffer], [], [], 0.25)[0]:

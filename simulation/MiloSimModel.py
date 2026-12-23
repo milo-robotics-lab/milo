@@ -207,6 +207,8 @@ def main():
     scene = Usd.Stage.Open(scene_path)
     scene.DefinePrim("/World/Milo").GetReferences().AddReference("./Milo.usda")
     scene.GetRootLayer().Save()
+    track = CONFIG.width + 2 * CONFIG.wheel_gap + CONFIG.wheel_width
+    (OUTPUT / "WheelGeometry.txt").write_text(f"{CONFIG.wheel_radius} {track}\n", encoding="ascii")
     print(scene_path)
 
 
