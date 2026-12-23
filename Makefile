@@ -28,12 +28,20 @@ build:
 demo: build/SubscriptionTest
 	./build/SubscriptionTest
 
+
 # Camera integration test
 CAMERA_SRC := perception/camera/CameraCapture.cpp \
               perception/camera/CameraComponent.cpp
 
+LOGGER_SRC := common/logging/LoggerManager.cpp
+CORE_SRC := core_systems/Subscription.cpp \
+            core_systems/ComponentManager.cpp
+
 OPENCV_CPPFLAGS := $(shell pkg-config --cflags opencv4)
 OPENCV_LDLIBS := $(shell pkg-config --libs opencv4)
+
+SPDLOG_CPPFLAGS := $(shell pkg-config --cflags spdlog)
+SPDLOG_LDLIBS := $(shell pkg-config --libs spdlog)
 
 TEST_VIDEO := perception/camera/test/test.mp4
 
@@ -46,3 +54,4 @@ build/CameraTest: perception/camera/test/CameraTest.cpp $(CAMERA_SRC) $(LOGGER_S
 .PHONY: test-camera
 test-camera: build/CameraTest
 	MILO_TEST_VIDEO="$(abspath $(TEST_VIDEO))" ./build/CameraTest
+
