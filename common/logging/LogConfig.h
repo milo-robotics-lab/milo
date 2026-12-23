@@ -3,6 +3,11 @@
 #include <spdlog/spdlog.h>
 #include <string>
 #include <unordered_map>
+#include <cxxabi.h>
+#include <cstdlib>
+#include <memory>
+#include <magic_enum/magic_enum.hpp>
+#include <string>
 
 #include <typeindex>
 #include <type_traits>
@@ -14,12 +19,15 @@ namespace milo {
 struct LogCode {
     std::type_index type;
     int value;
+    std::string name;
 
-    template<typename E,
-             typename = std::enable_if_t<std::is_enum_v<E>>>
-    LogCode(E code)
-        : type(typeid(E)),
-          value(static_cast<int>(code)) {}
+    template <typename Enum,
+              typename = std::enable_if_t<std::is_enum_v<Enum>>>
+    LogCode(Enum code)
+        : type(typeid(Enum)),
+          value(static_cast<int>(code)),
+          name(magic_enum::enum_name(code))
+    {}
 
     bool operator==(const LogCode& other) const {
         return type == other.type && value == other.value;
@@ -52,9 +60,8 @@ struct fmt::formatter<milo::LogCode> {
     auto format(const milo::LogCode& code, FormatContext& ctx) const {
         return fmt::format_to(
             ctx.out(),
-            "[{}:{}]",
-            code.type.name(),
-            code.value
+            "{}",
+            code.name
         );
     }
 };
