@@ -53,7 +53,7 @@ class SimulatedWheels:
             pass
 
     def update(self, timeline):
-        # Timestamp wheel measurements using the physics clock.
+        # Timestamp all three feedback streams on the same physics clock.
         seconds = SimulationManager.get_simulation_time()
         if self.seconds is not None and (timeline.is_stopped() or seconds < self.seconds):
             self.reset()

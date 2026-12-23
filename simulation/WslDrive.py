@@ -9,7 +9,7 @@ import sys
 import threading
 
 HOST = "127.0.0.1"
-FEEDBACK = {b"ME1": 49002}
+FEEDBACK = {b"ME1": 49002, b"MI1": 49004, b"LS1": 49005}
 
 
 def udp_socket():

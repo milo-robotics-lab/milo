@@ -24,6 +24,7 @@ SCENE = Path(__file__).resolve().parents[1] / "build/simulation/MiloScene.usda"
 CAMERA = ROOT + "/Chassis/Camera"
 
 
+
 def add_landmarks(stage):
     """Give the plain floor visible reference points without changing collisions."""
     with Usd.EditContext(stage, stage.GetSessionLayer()):
@@ -57,6 +58,8 @@ class KeyboardDrive:
         if globals().get("BUS_DRIVE", False):
             adapter = runpy.run_path(str(Path(__file__).with_name("SimulatedWheels.py")))
             self.link = adapter["SimulatedWheels"](stage, ROOT, self.targets)
+            sensors = runpy.run_path(str(Path(__file__).with_name("MiloSensors.py")))
+            self.sensors = sensors["MiloSensors"](stage, ROOT, lambda: self.link.session)
         else:
             self.input = carb.input.acquire_input_interface()
             self.keyboard = omni.appwindow.get_default_app_window().get_keyboard()
@@ -71,9 +74,10 @@ class KeyboardDrive:
         self.until = 0
         self.viewport = ui.Workspace.get_window("Viewport")
         self.view = get_active_viewport()
-        self.overhead = self.view.camera_path
+        self.overhead = "/World/Room/Plan" if globals().get("ROOM") else self.view.camera_path
+        panel_x = self.viewport.width + 55 if self.viewport and globals().get("ROOM") else 995
         self.panel = ui.Window("Milo Drive | Camera", width=380, height=176,
-                               position_x=995, position_y=100)
+                               position_x=panel_x, position_y=100)
         with self.panel.frame:
             with ui.VStack(spacing=4):
                 with ui.HStack(height=30, spacing=5):
@@ -141,6 +145,8 @@ class KeyboardDrive:
         self.position.text = f"  Position    X {x:+.3f} m     Y {y:+.3f} m"
         if self.link:
             self.status.text = "  Bus | " + self.link.update(self.timeline)
+            if self.timeline.is_playing() and self.link.seconds is not None:
+                self.sensors.scan(self.link.seconds)
             return
 
         def down(key):
@@ -180,6 +186,7 @@ class KeyboardDrive:
     def close(self):
         self.subscription = None
         if self.link:
+            self.sensors.close()
             self.link.close()
         else:
             self.input.unsubscribe_to_keyboard_events(self.keyboard, self.key_subscription)
@@ -202,16 +209,22 @@ async def start():
     if previous:
         previous.close()
     viewport = get_active_viewport()
-    camera = ViewportCameraState(viewport.camera_path, viewport)
-    camera.set_position_world(Gf.Vec3d(2.0, 1.8, 2.8), True)
-    camera.set_target_world(Gf.Vec3d(0, 0, 0.1), True)
-    if not stage.GetPrimAtPath("/World/CameraMarkers"):
-        add_landmarks(stage)
-    if globals().get("BUS_DRIVE"):
+    if globals().get("ROOM"):
         with Usd.EditContext(stage, stage.GetSessionLayer()):
-            for prim in Usd.PrimRange(stage.GetPrimAtPath("/World/CameraMarkers")):
-                if prim.IsA(UsdGeom.Cube):
-                    UsdPhysics.CollisionAPI.Apply(prim)
+            ROOM(stage).build()
+        viewport.camera_path = "/World/Room/Plan"
+        viewport.resolution = (1280, 720)
+    else:
+        camera = ViewportCameraState(viewport.camera_path, viewport)
+        camera.set_position_world(Gf.Vec3d(2.0, 1.8, 2.8), True)
+        camera.set_target_world(Gf.Vec3d(0, 0, 0.1), True)
+        if not stage.GetPrimAtPath("/World/CameraMarkers"):
+            add_landmarks(stage)
+        if globals().get("BUS_DRIVE"):
+            with Usd.EditContext(stage, stage.GetSessionLayer()):
+                for prim in Usd.PrimRange(stage.GetPrimAtPath("/World/CameraMarkers")):
+                    if prim.IsA(UsdGeom.Cube):
+                        UsdPhysics.CollisionAPI.Apply(prim)
     drive = KeyboardDrive(stage)
     omni.usd._milo_drive = drive
     runpy.run_path(str(Path(__file__).with_name("CameraSender.py")))

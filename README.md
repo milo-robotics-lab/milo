@@ -194,6 +194,37 @@ On Windows, [WslDrive](simulation/WslDrive.py) forwards encoder measurements
 to Linux on 49002 and returns wheel targets to Windows on 49001. Video
 uses its existing independent pipe on 49000.
 
+#### Furnished LiDAR room
+
+Keep `python simulation/WslViewer.py --drive` running and close any other
+Milo simulation first. With the generated model in place, launch from
+the repository root in a second PowerShell terminal.
+
+```powershell
+C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomDrive.py).Path
+```
+
+[MiloRoom.py](simulation/MiloRoom.py) builds an 8 × 6 m interior in the USD
+session layer. Launching the original `BusDrive.py` again restores the marker
+course. The overhead view looks down with +X to the right and +Y up. The
+ceiling and visible lintels are omitted so the robot stays visible as it
+passes through the doors. Furniture is stationary. The LiDAR sees the
+geometry at its scan height, including individual chair and table legs.
+The rug and floorboards share one smooth floor collider.
+
+**Try the loop.** Click the SDL viewer and drive straight through the 1.10 m
+opening. When the Isaac position panel reads about X = 2.7 m, release W,
+pivot right to face the bottom of the overhead view and drive to about
+Y = −1.95 m. Pivot right again and drive through the 0.90 m opening into
+the living area. Stop then Play in Isaac resets the starting pose.
+
+At rest, the center beam (`ranges_m[180]`) sees the cabinet panel about
+4.39 m ahead. Beam 125 looks 55° right through the narrower doorway to
+the south wall about 3.66 m away. The
+closest return at the start is a coffee table leg about 1.02 m away.
+
+#### Check steering on the marker course
+
 The optional [SDL steering test](viewer/test/SdlDriveInputTest.cpp) moves
 Milo through W → W+D → W → stop and checks measured wheel odometry.
 With BusDrive.py running near the center of the floor, close the viewer
@@ -234,7 +265,7 @@ The panel reports commanded speeds. Adjust `SPEED` and `TURN_RATE` in
 the defaults of 0.35 m/s and 1.6 rad/s. Opening the USD alone loads the
 model without keyboard controls.
 
-Colored markers
+In standalone mode the LiDAR and IMU are disabled. Colored markers
 just outside the floor provide visual references. In this mode they have
 no collision shapes and will not prevent Milo from driving off the edge.
 They exist only in the driving session. The separate viewer always follows
