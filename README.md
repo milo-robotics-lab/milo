@@ -111,3 +111,131 @@ the title changes to **Waiting for frames**. Resume playback to restart video.
 The relay connects Windows and WSL loopback interfaces on UDP port 49000.
 When both ends share a Linux network namespace, run `./build/CameraViewer`
 directly. This prototype uses large loopback packets and assumes one sender.
+
+### Drive through Milo's Bus
+
+Run these commands from the repository root in PowerShell. Generate the
+scene once and repeat that step after changing the model dimensions. It
+also writes `build/simulation/WheelGeometry.txt`, the wheel radius and
+track in metres used for both control and odometry. Restart both programs
+after regenerating the model.
+
+```powershell
+C:\isaacsim\python.bat simulation\MiloSimModel.py
+wsl.exe -- make -j4 build/CameraViewer
+python simulation/WslViewer.py --drive
+```
+
+Leave the viewer running. Start one Isaac Sim instance in a second
+PowerShell terminal at the same path.
+
+```powershell
+C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\BusDrive.py).Path
+```
+
+Click the **Milo camera window**. Its title changes from **Click to drive**
+to **WASD / arrows**. Hold W/S to move and A/D to turn. Hold **W+D** to
+drive a right-hand arc. The title shows **W+D** while both commands are
+active. Release D and keep W held to go straight. A or D alone pivots
+in place. While driving, the same keys steer on an approximately 0.88 m
+radius so both wheels keep rolling in the direction of travel. Each axis
+preserves quick taps for 100 ms. Release to brake. Space in the viewer
+cancels motion immediately. Clicking away also cancels motion.
+Release and press the keys again after switching windows or resuming.
+Use the Isaac window for playback and camera views.
+
+SDL displays the camera with FPS and wheel odometry in the title.
+Closing the viewer stops the motor driver. Restart it with `--drive` and
+release all keys before driving again.
+
+#### Follow a key through the system
+
+1. [SdlDriveInput](viewer/SdlDriveInput.cpp) handles keyboard events on
+   the C++ viewer's main thread. It publishes a [DriveCommand](drive/DriveCommand.h)
+   directly to `drive/manual` on changes and about every 20 ms. Each command
+   includes a local steady-clock time, an increasing input ID, forward
+   speed (±0.35 m/s) and yaw rate (±0.4 rad/s while moving, ±1.6 rad/s
+   for a pivot). Keyboard input stays
+   inside Milo. Isaac has no driving key bindings in this mode.
+2. [DriveManager](drive/DriveManager.cpp) serializes its input callbacks
+   and runs a decision every 20 ms. The arbiter expires commands after
+   200 ms even if input stops. The calculator uses `v ± yaw × track / 2`
+   for right (+) and left (−) wheel speeds, then converts to signed RPM.
+   The manager publishes one [WheelCommand](drive/WheelCommand.h) on
+   `wheel/command`. The viewer runs in manual mode. The separate
+   `drive/autonomous` input is for future integration.
+3. [SimulatedMotorDriver](sensor_drivers/SimulatedMotorDriver.cpp)
+   multiplies RPM by six for degrees/s. [SimulatedWheels](simulation/SimulatedWheels.py)
+   is the only joint writer in this mode. Each target echoes the latest
+   measured encoder session and sequence. Isaac checks that it sent the
+   sample within the past 250 ms and rejects older commands. After a
+   timeout, pause or reset it requires a fresh zero target before moving.
+   The robot can coast while braking.
+4. Isaac measures the rotation of each wheel relative to the chassis and
+   unwraps the angles before transmission. The motor driver's
+   [WheelOdometryCalculator](sensor_drivers/WheelOdometryCalculator.cpp)
+   integrates measured increments using simulation time. The driver
+   publishes [WheelOdometry](sensor_drivers/WheelOdometry.h) directly on
+   `wheel/odometry`. The pose starts at the rear axle midpoint of the
+   first sample, with +X forward, +Y left and unwrapped yaw in radians.
+   Stop/Play resets the origin. Pause/Play retains it. The Isaac panel
+   shows the **chassis center in world coordinates**, a different point.
+
+The wheel datagrams are space-separated ASCII on localhost. Isaac tracks
+the age of each encoder sample on its own monotonic clock. Sample often
+enough that each wheel turns less than half a revolution per Isaac update.
+
+| Receiver | UDP port | Fields in order |
+| --- | --- | --- |
+| Motor driver | 49002 | `ME1 session sequence simulation_s left_rad right_rad` |
+| Isaac joints | 49001 | `MW2 session sequence input_id left_deg_s right_deg_s` (ID 0 is a stop) |
+
+On Windows, [WslDrive](simulation/WslDrive.py) forwards encoder measurements
+to Linux on 49002 and returns wheel targets to Windows on 49001. Video
+uses its existing independent pipe on 49000.
+
+The optional [SDL steering test](viewer/test/SdlDriveInputTest.cpp) moves
+Milo through W → W+D → W → stop and checks measured wheel odometry.
+With BusDrive.py running near the center of the floor, close the viewer
+and run `python simulation/WslDrive.py` in a separate PowerShell terminal.
+
+```powershell
+wsl.exe -- make build/SdlDriveInputTest
+wsl.exe -- env MILO_TEST_ISAAC=1 ./build/SdlDriveInputTest --gtest_filter=SdlDriveInputTest.HeldForwardRightMovesTheSimulatedAxleThenStraightens
+```
+
+Stop the standalone relay before restarting the viewer with `--drive`.
+
+### Drive directly in Isaac Sim
+
+For the original standalone mode, start this script instead of BusDrive.
+The optional camera viewer runs without `--drive` in this mode.
+
+```powershell
+C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\KeyboardDrive.py).Path
+```
+
+The main viewport starts overhead. Use the
+**Front camera** and **Overhead** buttons in **Milo Drive | Camera** to
+switch views. Click the viewport and check for **Ready**. Hold W or S
+for forward or reverse and A or D to turn left or right. Combine keys to
+drive an arc. Arrow keys also work. A quick tap gives a 0.1 second pulse.
+Release held keys to brake. Space pauses or resumes Isaac Sim.
+The four direction buttons nudge Milo for 0.25 seconds. Stop cancels
+the current command. The panel shows the chassis position in metres.
+The separate camera window displays video only. Keep keyboard focus
+on the Isaac Sim viewport or the Milo Drive panel.
+After pausing or switching panels, release all drive keys before driving
+again. Keep the Milo Drive panel open. Use Stop then Play to reset the robot
+if it leaves the 6 m floor.
+
+The panel reports commanded speeds. Adjust `SPEED` and `TURN_RATE` in
+[KeyboardDrive.py](simulation/KeyboardDrive.py) before launching to change
+the defaults of 0.35 m/s and 1.6 rad/s. Opening the USD alone loads the
+model without keyboard controls.
+
+Colored markers
+just outside the floor provide visual references. In this mode they have
+no collision shapes and will not prevent Milo from driving off the edge.
+They exist only in the driving session. The separate viewer always follows
+the chassis camera, including when the driving viewport is overhead.
