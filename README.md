@@ -226,6 +226,47 @@ out-of-order samples and packets from older sessions. Pause/Play preserves the
 session. Stop/Play starts a new one. Bus subscribers can miss samples if
 they process messages more slowly than the publisher.
 
+#### ROS 2 feedback
+
+The optional [Ros2Bridge](ros2/Ros2Bridge.cpp) runs inside Milo as
+`/milo_bridge`. It publishes from the Bus workers. The external
+[GoogleTest subscriber](ros2/test/Ros2DeliveryTest.cpp) links only ROS 2
+and GoogleTest. Both use local discovery in the same Ubuntu WSL instance.
+
+| Bus source | ROS topic | Message | Frame |
+| --- | --- | --- | --- |
+| `lidar/scan` | `/scan` | sensor_msgs/msg/LaserScan | lidar_link |
+| `imu/data` | `/imu/data` | sensor_msgs/msg/Imu | imu_link |
+| `wheel/odometry` | `/wheel/odometry` | nav_msgs/msg/Odometry | odom → base_link at the rear axle |
+| Wheel simulation time | `/clock` | rosgraph_msgs/msg/Clock | Simulation seconds |
+
+Build from the repository root in Ubuntu 24.04 with the ROS 2 Jazzy apt
+repository configured, SDL2 and GoogleTest development packages installed.
+
+```bash
+sudo apt install cmake ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node}
+source /opt/ros/jazzy/setup.bash
+cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
+cmake --build build/ros2 -j4
+```
+
+In PowerShell, run `python simulation/WslViewer.py --drive --ros2` as the
+only viewer. Launch RoomDrive in a separate terminal as described below.
+At the default starting pose, leave Milo stationary and run in WSL
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+./build/ros2/Ros2DeliveryTest --gtest_output=xml:build/RosDelivery.xml
+```
+
+For another stationary pose, set `MILO_EXPECT_FRONT_M` to the independently
+measured front range in metres. The test checks advancing timestamps,
+frame IDs, scan dimensions, front distance, gravity, gyro, odometry and clock.
+Scan and IMU subscribers use sensor-data QoS. Each scan represents one
+instant with a nominal 0.1 s period. Restarting Milo resets the wheel
+odometry origin. TF, calibrated covariances, fusion and SLAM remain pending.
+
 #### Furnished LiDAR room
 
 Keep `python simulation/WslViewer.py --drive` running and close any other

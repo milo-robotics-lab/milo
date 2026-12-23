@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.16)
+project(milo_ros2 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(rosgraph_msgs REQUIRED)
+find_package(SDL2 REQUIRED)
+find_package(GTest REQUIRED)
+
+file(GLOB sources CONFIGURE_DEPENDS ../viewer/*.cpp ../core_systems/*.cpp ../drive/*.cpp ../sensor_drivers/*.cpp)
+add_executable(CameraViewerRos Ros2Bridge.cpp ${sources})
+target_compile_definitions(CameraViewerRos PRIVATE MILO_ROS2)
+target_include_directories(CameraViewerRos PRIVATE . ../viewer ../core_systems ../drive ../sensor_drivers)
+target_link_libraries(CameraViewerRos SDL2::SDL2)
+ament_target_dependencies(CameraViewerRos rclcpp sensor_msgs nav_msgs rosgraph_msgs)
+
+# Deliberately link no Milo code into the independent ROS subscriber.
+add_executable(Ros2DeliveryTest test/Ros2DeliveryTest.cpp)
+target_link_libraries(Ros2DeliveryTest GTest::gtest_main)
+ament_target_dependencies(Ros2DeliveryTest rclcpp sensor_msgs nav_msgs rosgraph_msgs)
