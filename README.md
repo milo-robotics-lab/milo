@@ -194,6 +194,38 @@ On Windows, [WslDrive](simulation/WslDrive.py) forwards encoder measurements
 to Linux on 49002 and returns wheel targets to Windows on 49001. Video
 uses its existing independent pipe on 49000.
 
+#### LiDAR and IMU on the Bus
+
+[MiloSensors.py](simulation/MiloSensors.py) mounts both sensors for the
+BusDrive session. The same launch commands above start the receivers.
+The colored markers have collision shapes in this mode, with gaps between
+them. Both sensor frames use +X forward, +Y left and +Z up.
+
+| Bus topic | Type and receiver | Simulated measurement |
+| --- | --- | --- |
+| `imu/data` | [ImuData](sensor_drivers/ImuData.h) via [UdpImuReceiver](sensor_drivers/UdpImuReceiver.cpp) | Isaac IMU at the chassis center, sampled each physics step (60 Hz by default). XYZ acceleration in m/s² including gravity, angular velocity in rad/s and orientation quaternion in XYZW order. |
+| `lidar/scan` | [LidarScan](sensor_drivers/LidarScan.h) via [UdpLidarReceiver](sensor_drivers/UdpLidarReceiver.cpp) | Planar PhysX collision queries 0.165 m above the chassis center. Up to 10 scans per simulated second, 360 beams at 1° intervals, 0.10–12 m range. |
+
+Each scan samples one pose. Beam 0 points backward at −π radians, beam 180
+points forward and beam 270 points left. The scanner uses ideal distances
+without noise or rolling scan distortion. Building a persistent map is a later step.
+
+[WslDrive](simulation/WslDrive.py) relays one space-separated ASCII datagram
+per sample to the same localhost port in WSL. The receivers validate packets
+before publishing. A missing return is `-1` on the wire and positive infinity
+on the Bus.
+
+| UDP port | Fields in order |
+| --- | --- |
+| 49004 | `MI1 session sequence simulation_s imu_link ax ay az gx gy gz qx qy qz qw` |
+| 49005 | `LS1 session sequence simulation_s lidar_link angle_min_rad angle_increment_rad range_min_m range_max_m count ranges_m...` |
+
+Wheel feedback, scans and IMU samples share a session ID and physics clock.
+Each stream has its own increasing sequence. Receivers drop duplicates,
+out-of-order samples and packets from older sessions. Pause/Play preserves the
+session. Stop/Play starts a new one. Bus subscribers can miss samples if
+they process messages more slowly than the publisher.
+
 #### Furnished LiDAR room
 
 Keep `python simulation/WslViewer.py --drive` running and close any other
@@ -223,7 +255,34 @@ At rest, the center beam (`ranges_m[180]`) sees the cabinet panel about
 the south wall about 3.66 m away. The
 closest return at the start is a coffee table leg about 1.02 m away.
 
-#### Check steering on the marker course
+To repeat the [live room checks](sensor_drivers/test/RoomScanTest.cpp),
+close the viewer, reset RoomDrive with Stop then Play and run
+`python simulation/WslDrive.py`. In another terminal, run
+
+```powershell
+wsl.exe -- make build/RoomScanTest
+wsl.exe -- env MILO_TEST_ROOM=1 ./build/RoomScanTest
+```
+
+The first test checks the starting scan. The second drives through both
+doorways using IMU heading and LiDAR distances on a fixed route. Reset
+the simulation and stop the relay before restarting the viewer. These
+checks use the default room dimensions and require no ROS installation.
+
+#### Check sensors and steering on the marker course
+
+Both optional tests move Milo. Close the SDL viewer, use **Stop** then
+**Play** in BusDrive to restore the default starting pose, and run
+`python simulation/WslDrive.py` in place of the viewer. In another
+PowerShell terminal at the repository root, run the
+[live sensor test](sensor_drivers/test/SimulatedSensorsTest.cpp). It checks
+the front marker distance and gravity at rest, then compares the change
+in range and gyro rate against wheel odometry during a drive and turn.
+
+```powershell
+wsl.exe -- make build/SimulatedSensorsTest
+wsl.exe -- env MILO_TEST_ISAAC=1 ./build/SimulatedSensorsTest
+```
 
 The optional [SDL steering test](viewer/test/SdlDriveInputTest.cpp) moves
 Milo through W → W+D → W → stop and checks measured wheel odometry.

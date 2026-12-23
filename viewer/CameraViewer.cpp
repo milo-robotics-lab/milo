@@ -1,6 +1,9 @@
 #include "CameraDisplay.h"
 #include "ComponentManager.h"
 #include "UdpCameraReceiver.h"
+#include "UdpImuReceiver.h"
+#include "UdpLidarReceiver.h"
+
 #include "DriveManager.h"
 #include "SimulatedMotorDriver.h"
 #include <fstream>
@@ -20,6 +23,8 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("Generate the scene with simulation/MiloSimModel.py first");
             manager.add(std::make_unique<milo::SimulatedMotorDriver>(geometry));
             manager.add(std::make_unique<milo::DriveManager>(geometry));
+            manager.add(std::make_unique<milo::UdpImuReceiver>());
+            manager.add(std::make_unique<milo::UdpLidarReceiver>());
         }
         manager.add(std::make_unique<milo::UdpCameraReceiver>());
         manager.start();
