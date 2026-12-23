@@ -27,3 +27,22 @@ build:
 .PHONY: demo
 demo: build/SubscriptionTest
 	./build/SubscriptionTest
+
+# Camera integration test
+CAMERA_SRC := perception/camera/CameraCapture.cpp \
+              perception/camera/CameraComponent.cpp
+
+OPENCV_CPPFLAGS := $(shell pkg-config --cflags opencv4)
+OPENCV_LDLIBS := $(shell pkg-config --libs opencv4)
+
+TEST_VIDEO := perception/camera/test/test.mp4
+
+build/CameraTest: perception/camera/test/CameraTest.cpp $(CAMERA_SRC) $(LOGGER_SRC) $(CORE_SRC) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
+		$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) $(OPENCV_CPPFLAGS) \
+		$^ -o $@ \
+		$(GTEST_LDLIBS) $(SPDLOG_LDLIBS) $(OPENCV_LDLIBS)
+
+.PHONY: test-camera
+test-camera: build/CameraTest
+	MILO_TEST_VIDEO="$(abspath $(TEST_VIDEO))" ./build/CameraTest
