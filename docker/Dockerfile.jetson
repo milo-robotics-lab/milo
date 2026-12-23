@@ -1,20 +1,13 @@
-# MILO Jetson Orin Nano Super (Jetson Linux R39.2.1)
-# NVIDIA TensorRT 26.05: CUDA 13.2.1 / TensorRT 10.16.1.11
-# Native ARM64 image; build and run on the Jetson itself.
+# syntax=docker/dockerfile:1
+# Build on Jetson Orin Nano Super with NVIDIA runtime and a compatible host stack.
+# Existing project baseline (verify exact image/host compatibility on Jetson):
+# TensorRT 26.05 / CUDA 13.2.1 / TensorRT 10.16.1.11
 FROM nvcr.io/nvidia/tensorrt:26.05-py3
-
 ENV DEBIAN_FRONTEND=noninteractive
-
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    cmake \
-    ninja-build \
-    pkg-config \
-    libgtest-dev \
-    libspdlog-dev \
-    git \
-    ca-certificates \
+    build-essential cmake ninja-build pkg-config gdb git ca-certificates \
+    libgtest-dev libspdlog-dev nlohmann-json3-dev libopencv-dev \
+    v4l-utils ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /workspace
 CMD ["/bin/bash"]
