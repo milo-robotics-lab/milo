@@ -59,3 +59,12 @@ ament_target_dependencies(MiloRos rclcpp geometry_msgs tf2 tf2_ros)
 
 add_executable(MiloDrivePipelineTest drive/test/MiloDrivePipelineTest.cpp)
 target_link_libraries(MiloDrivePipelineTest RosRuntime Ros2Bridge GTest::gtest_main)
+
+add_executable(IsaacSteeringTest drive/test/IsaacSteeringTest.cpp ../viewer/SdlDriveInput.cpp)
+target_include_directories(IsaacSteeringTest PRIVATE ../viewer)
+target_link_libraries(IsaacSteeringTest Ros2Bridge SDL2::SDL2 GTest::gtest_main)
+
+foreach(suite RoomScanTest SimulatedSensorsTest)
+    add_executable(${suite} test/${suite}.cpp)
+    target_link_libraries(${suite} SensorReceivers Ros2Bridge GTest::gtest_main)
+endforeach()
