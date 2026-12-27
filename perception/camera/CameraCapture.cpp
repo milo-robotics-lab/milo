@@ -1,5 +1,5 @@
 #include "CameraCapture.h"
-#include "perception/camera/CameraLog.h"
+#include "perception/camera/types/CameraLog.h"
 
 namespace milo {
 
@@ -24,7 +24,7 @@ bool CameraCapture::open()
     }
 }
 
-bool CameraCapture::read(cv::Mat& frame)
+CameraReadResult CameraCapture::read(cv::Mat& frame)
 {
     if (!capture_.isOpened()) {
         logger_.report("camera_capture", CameraError::NotOpened);
@@ -33,16 +33,16 @@ bool CameraCapture::read(cv::Mat& frame)
 
     if (!capture_.read(frame)) {
         logger_.report("camera_capture", CameraError::ReadFailed);
-        return false;
+        return CameraReadResult::ReadFailed;
     }
 
     if (frame.empty()) {
         logger_.report("camera_capture", CameraWarning::EmptyFrame);
-        return false;
+        return CameraReadResult::EmptyFrame;
     }
 
     logger_.report("camera_capture", CameraTrace::FrameCaptured);
-    return true;
+    return CameraReadResult::Success;
 }
 
 void CameraCapture::close()

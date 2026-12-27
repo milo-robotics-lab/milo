@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/logging/LoggerManager.h"
+#include "perception/camera/types/CameraReadResult.h"
 #include <opencv2/opencv.hpp>
 #include <string>
 
@@ -11,7 +12,7 @@ public:
     explicit CameraCapture(const std::string source, LoggerManager& logger);
 
     bool open();
-    bool read(cv::Mat& frame);
+    CameraReadResult read(cv::Mat& frame);
     void close();
 private:
     std::string source_;
