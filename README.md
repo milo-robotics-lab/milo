@@ -50,21 +50,39 @@ git clone https://github.com/milo-robotics-lab/milo.git
 cd milo
 ```
 
-We'll add build instructions for each subsystem as it becomes available.
+## Build and test
 
-[**milo-robotics-lab/milo**](https://github.com/milo-robotics-lab/milo)<br>
-Software for Milo, a mobile home robot.
+Use CMake 3.20 or newer and a C++17 compiler. The [development containers](docker/README.md)
+include the standalone dependencies. For a native build on Ubuntu, install them with
+
+```sh
+sudo apt install build-essential cmake git libgtest-dev libsdl2-dev libspdlog-dev
+```
+
+On macOS with Homebrew, run `brew install cmake googletest sdl2 spdlog`.
+For dependencies in a custom prefix, pass `-DCMAKE_PREFIX_PATH=/path/to/prefix` to CMake.
+On either platform, if the magic_enum headers aren't installed, use the
+same version as the containers and configure CMake in the same shell.
+
+```sh
+git clone --depth 1 --branch v0.9.8 https://github.com/Neargye/magic_enum.git build/deps/magic_enum
+export CMAKE_INCLUDE_PATH="$PWD/build/deps/magic_enum/include${CMAKE_INCLUDE_PATH:+:$CMAKE_INCLUDE_PATH}"
+```
+
+The default build includes [ROS 2](#ros-2-feedback). To build and run the
+standalone suites without ROS, use a separate build directory.
+
+```sh
+cmake -S . -B build/core -DBUILD_ROS2=OFF
+cmake --build build/core -j4
+ctest --test-dir build/core --output-on-failure
+```
+
+Use `ctest --test-dir build/core -R '^SubscriptionTest$' --output-on-failure`
+to check the exact frame sequence each subscriber receives while one handler
+is busy. Substitute `LoggerTest` to run the logging suite.
 
 ## C++ core prototype
-
-The logger tests also require pkg-config, spdlog and magic_enum (see [Docker setup](docker/Dockerfile.dev)).
-The unit tests use GoogleTest. Install it with `brew install googletest` on
-macOS, or install the GoogleTest development package on Linux. For a custom
-installation, pass `GTEST_PREFIX=/path/to/prefix` to Make.
-
-With Make and a C++17 compiler on Linux or macOS, run `make test` for the non-ROS suites.
-Run `make demo` to run just the subscription test. It checks the exact sequence of
-frames each subscriber receives while one handler is busy.
 
 Each subscription currently has one reusable worker and one pending message.
 New arrivals replace the pending message. Use this policy for streams where
@@ -217,14 +235,21 @@ and GoogleTest. Both use local discovery in the same Ubuntu WSL instance.
 | Isaac wheel interface | `/clock` | rosgraph_msgs/msg/Clock | Simulation seconds |
 
 Build from the repository root in Ubuntu 24.04 with the ROS 2 Jazzy apt
-repository configured, SDL2 and GoogleTest development packages installed.
+repository configured and the [C++ dependencies](#build-and-test) installed.
+If you previously configured `ros2` as a standalone project, move the old
+`build/ros2` directory aside first. Keep `build/simulation` for the launcher.
 
 ```bash
-sudo apt install cmake ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller}
+sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller}
 source /opt/ros/jazzy/setup.bash
-cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
-cmake --build build/ros2 -j4
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_ROS2=ON
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
 ```
+
+CTest runs the standalone suites and two ROS driving suites on local domain
+97. The checks that require live publishers or Isaac Sim are built under
+`build/ros2` and run separately as described below.
 
 [WslEnvironmentLauncher.py](simulation/WslEnvironmentLauncher.py) starts
 [Milo.launch.py](ros2/launch/Milo.launch.py) inside WSL.
@@ -416,12 +441,11 @@ Stop the drive process and standalone relay before restarting the viewer.
 #### Run the ROS 2 driving tests without Isaac Sim
 
 Use a WSL terminal with Jazzy sourced.
-Reserve local ROS domain 97 for the pipeline test. It uses fake wheel
-packets on temporary UDP ports.
+Reserve local ROS domain 97 for these tests. The pipeline test uses fake
+wheel packets on temporary UDP ports.
 
 ```bash
-./build/ros2/DriveSetupTest
-./build/ros2/MiloDrivePipelineTest
+ctest --test-dir build -R '^(DriveSetupTest|MiloDrivePipelineTest)$' --output-on-failure
 ```
 
 ### Drive directly in Isaac Sim

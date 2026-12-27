@@ -20,4 +20,6 @@ echo "Header: $TRT_HEADER"
 echo "Library: $TRT_LIB"
 
 echo '=== Core Systems ==='
-make test
+cmake -S . -B build/jetson -DBUILD_ROS2=OFF
+cmake --build build/jetson -j2
+ctest --test-dir build/jetson --output-on-failure
