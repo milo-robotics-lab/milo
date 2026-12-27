@@ -2,7 +2,7 @@
 
 Two development targets share one Dockerfile:
 
-- `core`: C++17, CMake, Ninja, GoogleTest, spdlog, nlohmann/json. Fast baseline for core/logger.
+- `core`: C++17, CMake, Ninja, GoogleTest, SDL2, spdlog, magic_enum and nlohmann/json.
 - `vision`: everything from `core`, plus OpenCV and ONNX Runtime 1.20.1 CPU C++ API. Works with Linux containers on both x86_64 and ARM64, including Docker Desktop on Mac M-series. Default VS Code devcontainer target.
 - Jetson Dockerfile: NVIDIA TensorRT image plus C++/OpenCV and shared libraries. Inference on Jetson should use TensorRT; the ONNX Runtime CPU package is not required there.
 
@@ -20,7 +20,16 @@ On Windows PowerShell, replace `"$PWD:/workspace"` with `"${PWD}:/workspace"` if
 
 Open the repository in VS Code, install the Dev Containers extension, and choose **Dev Containers: Reopen in Container**. The default `devcontainer.json` uses `vision`; edit `target` to `core` if only editing logging/core.
 
-Check libraries inside the container:
+Both development images omit ROS 2. Run the standalone tests from `/workspace`
+with a separate build directory for the container.
+
+```sh
+cmake -S . -B build/container -DBUILD_ROS2=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build build/container -j4
+ctest --test-dir build/container --output-on-failure
+```
+
+Check libraries inside the vision container:
 
 ```sh
 pkg-config --modversion opencv4

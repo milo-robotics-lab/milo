@@ -6,7 +6,7 @@ FROM nvcr.io/nvidia/tensorrt:26.05-py3
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config gdb git ca-certificates \
-    libgtest-dev libspdlog-dev nlohmann-json3-dev libopencv-dev \
+    libgtest-dev libsdl2-dev libspdlog-dev nlohmann-json3-dev libopencv-dev \
     v4l-utils ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 # Install magic_enum v0.9.8
