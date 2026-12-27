@@ -1,2 +1,7 @@
 /build/
+
+# ML models
+models/
+
+logs/
 __pycache__/

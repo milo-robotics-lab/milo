@@ -57,6 +57,7 @@ Software for Milo, a mobile home robot.
 
 ## C++ core prototype
 
+The logger tests also require pkg-config, spdlog and magic_enum (see [Docker setup](docker/Dockerfile.dev)).
 The unit tests use GoogleTest. Install it with `brew install googletest` on
 macOS, or install the GoogleTest development package on Linux. For a custom
 installation, pass `GTEST_PREFIX=/path/to/prefix` to Make.
@@ -86,7 +87,7 @@ Milo's bus and renders the newest available frame on the main thread.
 ### Run on Windows with Isaac Sim 6.0 and Ubuntu under WSLg
 
 Install the build dependencies in Ubuntu with
-`sudo apt install build-essential libgtest-dev libsdl2-dev`. In PowerShell,
+`sudo apt install build-essential libgtest-dev libsdl2-dev libspdlog-dev pkg-config`. In PowerShell,
 run these commands from the repository root, adjusting the Isaac Sim path
 if needed.
 

@@ -1,15 +1,16 @@
-CPPFLAGS += -Icore_systems -Isensor_drivers
+CPPFLAGS += -I. -Icore_systems -Isensor_drivers
 DRIVER_TESTS := $(patsubst sensor_drivers/test/%.cpp,build/%,$(wildcard sensor_drivers/test/*Test.cpp))
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -pthread
 HEADERS := $(wildcard core_systems/*.h)
 CORE_OBJECTS := build/Subscription.o build/ComponentManager.o
 
 .PHONY: test
-test: $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest
+test: $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest
 	@for suite in $(DRIVER_TESTS); do ./$$suite || exit 1; done
 	./build/BusTest
 	./build/LifecycleTest
 	./build/SubscriptionTest
+	./build/LoggerTest
 
 ifeq ($(shell uname -s),Darwin)
 SDL2_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix sdl2)
@@ -45,3 +46,25 @@ build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(C
 
 build/CameraViewer: $(wildcard viewer/*.cpp viewer/*.h) $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
 	$(CXX) $(CPPFLAGS) $(SDL2_CPPFLAGS) $(CXXFLAGS) -O2 $(filter %.cpp %.o,$^) $(SDL2_LDLIBS) -o $@
+
+# Logger
+LOGGER_SRC := common/logging/LoggerManager.cpp
+LOGGER_HEADERS := $(wildcard common/logging/*.h common/errors/*.h)
+LOGGER_OBJECTS := build/LoggerManager.o
+
+SPDLOG_CPPFLAGS := $(shell pkg-config --cflags spdlog)
+SPDLOG_LDLIBS := $(shell pkg-config --libs spdlog)
+
+build/LoggerManager.o: $(LOGGER_SRC) $(LOGGER_HEADERS) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. $(SPDLOG_CPPFLAGS) -c $< -o $@
+
+# Logger tests
+build/LoggerTest: common/logging/test/LoggerTest.cpp $(LOGGER_OBJECTS) $(LOGGER_HEADERS) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. \
+	$(GTEST_CPPFLAGS) $(SPDLOG_CPPFLAGS) \
+	$< $(LOGGER_OBJECTS) \
+	-o $@ $(GTEST_LDLIBS) $(SPDLOG_LDLIBS)
+
+.PHONY: test-logger
+test-logger: build/LoggerTest
+	./build/LoggerTest
