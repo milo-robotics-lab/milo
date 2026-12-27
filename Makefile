@@ -44,9 +44,6 @@ build/%.o: %.cpp $(ROBOT_HEADERS) | build
 build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) -o $@
 
-build/CameraViewer: $(wildcard viewer/*.cpp viewer/*.h) $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
-	$(CXX) $(CPPFLAGS) $(SDL2_CPPFLAGS) $(CXXFLAGS) -O2 $(filter %.cpp %.o,$^) $(SDL2_LDLIBS) -o $@
-
 # Logger
 LOGGER_SRC := common/logging/LoggerManager.cpp
 LOGGER_HEADERS := $(wildcard common/logging/*.h common/errors/*.h)

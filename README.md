@@ -84,31 +84,70 @@ travels as 16 localhost UDP packets. The receiver publishes a complete
 A newer frame replaces an incomplete one. The SDL2 viewer subscribes through
 Milo's bus and renders the newest available frame on the main thread.
 
-### Run on Windows with Isaac Sim 6.0 and Ubuntu under WSLg
+### Run the furnished sensor scene
 
-Install the build dependencies in Ubuntu with
-`sudo apt install build-essential libgtest-dev libsdl2-dev libspdlog-dev pkg-config`. In PowerShell,
-run these commands from the repository root, adjusting the Isaac Sim path
-if needed.
+Build from the repository root in Ubuntu 24.04 under WSLg with ROS 2 Jazzy
+configured. The camera, IMU and LiDAR receivers run together in MiloCoreSystems.
 
-```powershell
+~~~bash
+sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp}
+source /opt/ros/jazzy/setup.bash
+cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
+cmake --build build/ros2 -j4
+~~~
+
+In PowerShell, generate the model and start the viewer.
+
+~~~powershell
 C:\isaacsim\python.bat simulation\MiloSimModel.py
-wsl.exe -- make -j4 test build/CameraViewer
 python simulation/WslViewer.py
-```
+~~~
 
-Open `build/simulation/MiloScene.usda` in Isaac Sim. In the Isaac Sim Script
-Editor, run the following with your checkout's absolute path, then press Play.
+In another PowerShell terminal, start Isaac Sim 6.0 with Milo parked in the room.
 
-```python
-import runpy
-runpy.run_path(r"C:\path\to\milo\simulation\CameraSender.py")
-```
+~~~powershell
+C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomSensors.py).Path
+~~~
 
-The viewer should show the front camera and report frames per second in the
-title. Pause the simulation to check that the last frame stays visible and
-the title changes to **Waiting for frames**. Resume playback to restart video.
+The viewer displays the camera on the Core Systems bus. The ROS 2 bridge
+publishes the laser scan on /scan and IMU readings on /imu/data.
+Simulation time on /clock comes from the IMU timestamps. Run the independent
+ROS 2 subscriber from a WSL terminal to check the sensor streams. The front
+beam should see a cabinet 4.39 m ahead and the IMU should read gravity at rest.
 
-The relay connects Windows and WSL loopback interfaces on UDP port 49000.
-When both ends share a Linux network namespace, run `./build/CameraViewer`
-directly. This prototype uses large loopback packets and assumes one sender.
+~~~bash
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+./build/ros2/Ros2DeliveryTest
+~~~
+
+#### LiDAR and IMU on the Bus
+
+[MiloSensors.py](simulation/MiloSensors.py) mounts both sensors for the
+RoomSensors session. The same launch commands above start the receivers.
+Both sensor frames use +X forward, +Y left and +Z up.
+
+| Bus topic | Type and receiver | Simulated measurement |
+| --- | --- | --- |
+| `imu/data` | [ImuData](sensor_drivers/ImuData.h) via [UdpImuReceiver](sensor_drivers/UdpImuReceiver.cpp) | Isaac IMU at the chassis center, sampled each physics step (60 Hz by default). XYZ acceleration in m/s² including gravity, angular velocity in rad/s and orientation quaternion in XYZW order. |
+| `lidar/scan` | [LidarScan](sensor_drivers/LidarScan.h) via [UdpLidarReceiver](sensor_drivers/UdpLidarReceiver.cpp) | Planar PhysX collision queries 0.165 m above the chassis center. Up to 10 scans per simulated second, 360 beams at 1° intervals, 0.10–12 m range. |
+
+Each scan samples one pose. Beam 0 points backward at −π radians, beam 180
+points forward and beam 270 points left. The scanner uses ideal distances
+without noise or rolling scan distortion. Building a persistent map is a later step.
+
+[WslSensorRelay](simulation/WslSensorRelay.py) relays one space-separated ASCII datagram
+per sample to the same localhost port in WSL. The receivers validate packets
+before publishing. A missing return is `-1` on the wire and positive infinity
+on the Bus.
+
+| UDP port | Fields in order |
+| --- | --- |
+| 49004 | `MI1 session sequence simulation_s imu_link ax ay az gx gy gz qx qy qz qw` |
+| 49005 | `LS1 session sequence simulation_s lidar_link angle_min_rad angle_increment_rad range_min_m range_max_m count ranges_m...` |
+
+Scans and IMU samples share a session ID and physics clock.
+Each stream has its own increasing sequence. Receivers drop duplicates,
+out-of-order samples and packets from older sessions. Pause/Play preserves the
+session. Stop/Play starts a new one. Bus subscribers can miss samples if
+they process messages more slowly than the publisher.
