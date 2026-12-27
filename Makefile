@@ -5,8 +5,8 @@ HEADERS := $(wildcard core_systems/*.h)
 CORE_OBJECTS := build/Subscription.o build/ComponentManager.o
 
 .PHONY: test
-test: build/DriveArbiterTest $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest
-	@for suite in build/DriveArbiterTest $(DRIVER_TESTS); do ./$$suite || exit 1; done
+test: build/SdlDriveInputTest build/DriveArbiterTest $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest
+	@for suite in build/SdlDriveInputTest build/DriveArbiterTest $(DRIVER_TESTS); do ./$$suite || exit 1; done
 	./build/BusTest
 	./build/LifecycleTest
 	./build/SubscriptionTest
@@ -40,6 +40,9 @@ ROBOT_HEADERS := $(wildcard sensor_drivers/*.h) $(HEADERS)
 build/%.o: %.cpp $(ROBOT_HEADERS) | build
 	mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -O2 -c $< -o $@
+
+build/SdlDriveInputTest: viewer/test/SdlDriveInputTest.cpp viewer/SdlDriveInput.cpp viewer/SdlDriveInput.h $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
+	$(CXX) $(CPPFLAGS) $(SDL2_CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) $(SDL2_LDLIBS) -o $@
 
 build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) -o $@
