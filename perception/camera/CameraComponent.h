@@ -25,6 +25,7 @@ private:
     std::atomic<bool> running_{false};
 
     std::uint64_t sequence_ = 0;
+    const int kMaxEmptyFrames = 5;
 };
 
 }

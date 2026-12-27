@@ -1,6 +1,6 @@
 #include "CameraComponent.h"
 #include "CameraFrame.h"
-#include "perception/camera/CameraLog.h"
+#include "perception/camera/types/CameraLog.h"
 
 #include <opencv2/imgproc.hpp>
 
@@ -78,12 +78,24 @@ void CameraComponent::capture_loop()
 {
     logger_.report("camera_component", CameraInfo::CaptureStarted, "Capture loop thread started");
     try {
+        int empty_count = 0;
         while(running_.load()) 
         {
             cv::Mat frame;
-            if (!camera_.read(frame) || frame.empty()) {
+            const CameraReadResult result = camera_.read(frame);
+            if (result == CameraReadResult::ReadFailed) 
+            {
+                break;
+            }
+            else if (result == CameraReadResult::EmptyFrame)
+            {
+                if (++empty_count >= kMaxEmptyFrames)
+                {
+                    break;
+                }
                 continue;
             }
+            empty_count = 0;
 
             cv::Mat rgb;
             cv::cvtColor(frame, rgb, cv::COLOR_BGR2RGB);
