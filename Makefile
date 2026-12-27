@@ -1,12 +1,12 @@
-CPPFLAGS += -I. -Icore_systems -Isensor_drivers
+CPPFLAGS += -Iviewer -I. -Icore_systems -Isensor_drivers
 DRIVER_TESTS := $(patsubst sensor_drivers/test/%.cpp,build/%,$(wildcard sensor_drivers/test/*Test.cpp))
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -pthread
 HEADERS := $(wildcard core_systems/*.h)
 CORE_OBJECTS := build/Subscription.o build/ComponentManager.o
 
 .PHONY: test
-test: $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest
-	@for suite in $(DRIVER_TESTS); do ./$$suite || exit 1; done
+test: build/DriveArbiterTest $(DRIVER_TESTS) build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest
+	@for suite in build/DriveArbiterTest $(DRIVER_TESTS); do ./$$suite || exit 1; done
 	./build/BusTest
 	./build/LifecycleTest
 	./build/SubscriptionTest
@@ -43,6 +43,10 @@ build/%.o: %.cpp $(ROBOT_HEADERS) | build
 
 build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) -o $@
+
+# The arbiter is plain C++ and can be tested without installing ROS 2.
+build/DriveArbiterTest: ros2/drive/test/DriveArbiterTest.cpp ros2/drive/DriveArbiter.cpp ros2/drive/DriveArbiter.h $(HEADERS) | build
+	$(CXX) $(CPPFLAGS) -Iros2/drive $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp,$^) $(GTEST_LDLIBS) -o $@
 
 # Logger
 LOGGER_SRC := common/logging/LoggerManager.cpp

@@ -90,7 +90,7 @@ Build from the repository root in Ubuntu 24.04 under WSLg with ROS 2 Jazzy
 configured. The camera, IMU and LiDAR receivers run together in MiloCoreSystems.
 
 ~~~bash
-sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros,rviz2}
+sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros,rviz2,controller-manager,diff-drive-controller}
 source /opt/ros/jazzy/setup.bash
 cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/ros2 -j4
