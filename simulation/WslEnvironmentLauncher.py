@@ -6,6 +6,10 @@ import socket
 import subprocess
 import sys
 
+OPTIONS = sys.argv[1:]
+if OPTIONS not in ([], ["--rviz"]):
+    sys.exit("Usage: WslEnvironmentLauncher.py [--rviz]")
+
 ADDRESS = ("127.0.0.1", 49000)
 SIZE = 57614
 
@@ -19,7 +23,7 @@ def windows():
         relay = resources.enter_context(subprocess.Popen(
             [sys.executable, str(Path(__file__).with_name("WslSensorRelay.py"))]))
         resources.callback(lambda: relay.terminate() if relay.poll() is None else None)
-        with subprocess.Popen(["wsl.exe", "--", "python3", "simulation/WslEnvironmentLauncher.py"],
+        with subprocess.Popen(["wsl.exe", "--", "python3", "simulation/WslEnvironmentLauncher.py", *OPTIONS],
                               cwd=Path(__file__).resolve().parents[1], stdin=subprocess.PIPE) as child:
             while child.poll() is None:
                 if relay.poll() is not None:
@@ -45,13 +49,15 @@ def linux():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target:
         command = ["bash", "-c", "source /opt/ros/jazzy/setup.bash && "
                    "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST && "
-                   "exec ros2 launch ros2/launch/Milo.launch.py"]
+                   "exec ros2 launch ros2/launch/Milo.launch.py \"$@\"",
+                   "milo", "rviz:=true" if "--rviz" in OPTIONS else "rviz:=false"]
         with subprocess.Popen(command, stdin=subprocess.DEVNULL) as viewer:
             while viewer.poll() is None:
                 if not select.select([sys.stdin.buffer], [], [], 0.25)[0]:
                     continue
                 packet = sys.stdin.buffer.read(SIZE)
                 if len(packet) != SIZE:
+                    # Let ROS Launch stop the viewer and the static broadcaster.
                     viewer.send_signal(signal.SIGINT)
                     break
                 target.sendto(packet, ADDRESS)

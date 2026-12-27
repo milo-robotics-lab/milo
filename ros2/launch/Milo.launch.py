@@ -1,4 +1,4 @@
-"""Start MiloRos and the Core Systems application together."""
+"""Start MiloRos and optional viewers together."""
 
 from pathlib import Path
 from runpy import run_path
@@ -25,7 +25,12 @@ def generate_launch_description():
         DeclareLaunchArgument("profile", default_value=str(ROOT / "build/simulation/TfFrames.json")),
         DeclareLaunchArgument("start_core_systems", default_value="true",
                               description="Start Core Systems with SDL. Integration tests supply their own bus and bridge."),
+        DeclareLaunchArgument("rviz", default_value="false"),
         OpaqueFunction(function=start_milo),
+        Node(package="rviz2", executable="rviz2", name="milo_rviz",
+             arguments=["-d", str(ROOT / "ros2/config/Milo.rviz")],
+             parameters=[{"use_sim_time": True}],
+             condition=IfCondition(LaunchConfiguration("rviz")), output="screen"),
         ExecuteProcess(cmd=["./build/ros2/MiloCoreSystems"], cwd=str(ROOT),
                        condition=IfCondition(LaunchConfiguration("start_core_systems")),
                        output="screen", on_exit=Shutdown()),

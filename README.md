@@ -90,7 +90,7 @@ Build from the repository root in Ubuntu 24.04 under WSLg with ROS 2 Jazzy
 configured. The camera, IMU and LiDAR receivers run together in MiloCoreSystems.
 
 ~~~bash
-sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros}
+sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros,rviz2}
 source /opt/ros/jazzy/setup.bash
 cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/ros2 -j4
@@ -187,3 +187,14 @@ With the viewer running, use the same ROS environment to check the transforms.
 ~~~bash
 ./build/ros2/MiloFramesTest
 ~~~
+
+#### View the LiDAR scan in RViz2
+
+Close the running viewer, then run the following from PowerShell.
+
+~~~powershell
+python simulation/WslEnvironmentLauncher.py --rviz
+~~~
+
+RViz uses the rear axle as its fixed frame. The colored scan points show
+where the LiDAR sees the walls, furniture and gaps between rooms.
