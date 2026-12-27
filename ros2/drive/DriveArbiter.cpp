@@ -1,4 +1,6 @@
 #include "DriveArbiter.h"
+#include "common/RobotConstants.h"
+#include <algorithm>
 #include <cmath>
 
 namespace milo {
@@ -13,6 +15,10 @@ void DriveArbiter::accept(DriveCommand command, DriveClock::time_point now) {
     if (!std::isfinite(command.forward_mps) || !std::isfinite(command.yaw_rad_s)) {
         command.forward_mps = command.yaw_rad_s = 0;
     }
+    command.forward_mps = std::clamp(command.forward_mps,
+                                     -constants::drive::maxForwardMps, constants::drive::maxForwardMps);
+    command.yaw_rad_s = std::clamp(command.yaw_rad_s,
+                                   -constants::drive::maxYawRadS, constants::drive::maxYawRadS);
     latest_ = command;
 }
 

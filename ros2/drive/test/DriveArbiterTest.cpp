@@ -15,12 +15,12 @@ TEST(DriveArbiterTest, DefaultsToManualOnly) {
 TEST(DriveArbiterTest, TakeoverBlocksFurtherAutonomyEvenAfterManualExpires) {
     DriveArbiter arbiter(true);
     auto now = DriveClock::now();
-    arbiter.accept({DriveSource::Autonomous, now, 1, 0}, now);
-    EXPECT_EQ(arbiter.select(now).forward_mps, 1);
-    arbiter.accept({DriveSource::Manual, now, -1, 0}, now);
-    arbiter.accept({DriveSource::Autonomous, now + 1ms, 1, 0}, now + 1ms);
-    EXPECT_EQ(arbiter.select(now + 1ms).forward_mps, -1);
-    arbiter.accept({DriveSource::Autonomous, now + 1s, 1, 0}, now + 1s);
+    arbiter.accept({DriveSource::Autonomous, now, .2, 0}, now);
+    EXPECT_DOUBLE_EQ(arbiter.select(now).forward_mps, .2);
+    arbiter.accept({DriveSource::Manual, now, -.2, 0}, now);
+    arbiter.accept({DriveSource::Autonomous, now + 1ms, .2, 0}, now + 1ms);
+    EXPECT_EQ(arbiter.select(now + 1ms).forward_mps, -.2);
+    arbiter.accept({DriveSource::Autonomous, now + 1s, .2, 0}, now + 1s);
     EXPECT_EQ(arbiter.select(now + 1s).forward_mps, 0);
 }
 
@@ -49,11 +49,34 @@ TEST(DriveArbiterTest, DelayedMovementCannotUndoStop) {
 TEST(DriveArbiterTest, RejectsFutureCommandAndExpiresAtDeadline) {
     DriveArbiter arbiter;
     auto now = DriveClock::now();
-    arbiter.accept({DriveSource::Manual, now + 1ms, 1, 0}, now);
+    arbiter.accept({DriveSource::Manual, now + 1ms, .2, 0}, now);
     EXPECT_EQ(arbiter.select(now + 1ms).forward_mps, 0);
-    arbiter.accept({DriveSource::Manual, now, -1, 0}, now);
-    EXPECT_EQ(arbiter.select(now + DriveArbiter::timeout - 1ms).forward_mps, -1);
+    arbiter.accept({DriveSource::Manual, now, -.2, 0}, now);
+    EXPECT_EQ(arbiter.select(now + DriveArbiter::timeout - 1ms).forward_mps, -.2);
     EXPECT_EQ(arbiter.select(now + DriveArbiter::timeout).forward_mps, 0);
+}
+
+TEST(DriveArbiterTest, ClampsManualTravelAndTurnInBothDirections) {
+    for (int sign : {-1, 1}) {
+        DriveArbiter arbiter;
+        const auto now = DriveClock::now();
+        arbiter.accept({DriveSource::Manual, now, sign * 1000., -sign * 1000., 12}, now);
+        const auto result = arbiter.select(now);
+        EXPECT_DOUBLE_EQ(result.forward_mps, sign * .35);
+        EXPECT_DOUBLE_EQ(result.yaw_rad_s, -sign * 1.6);
+        EXPECT_EQ(result.input_id, 12u);
+    }
+}
+
+TEST(DriveArbiterTest, ClampsOnlyTheExcessiveAxisForAutonomousCommands) {
+    DriveArbiter arbiter(true);
+    const auto now = DriveClock::now();
+    arbiter.accept({DriveSource::Autonomous, now, -.2, 10}, now);
+    EXPECT_DOUBLE_EQ(arbiter.select(now).forward_mps, -.2);
+    EXPECT_DOUBLE_EQ(arbiter.select(now).yaw_rad_s, 1.6);
+    arbiter.accept({DriveSource::Autonomous, now + 1ms, -10, .4}, now + 1ms);
+    EXPECT_DOUBLE_EQ(arbiter.select(now + 1ms).forward_mps, -.35);
+    EXPECT_DOUBLE_EQ(arbiter.select(now + 1ms).yaw_rad_s, .4);
 }
 
 TEST(DriveArbiterTest, InvalidVelocityBrakesBothWheels) {

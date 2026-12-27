@@ -48,7 +48,7 @@ build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(C
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) -o $@
 
 # The arbiter is plain C++ and can be tested without installing ROS 2.
-build/DriveArbiterTest: ros2/drive/test/DriveArbiterTest.cpp ros2/drive/DriveArbiter.cpp ros2/drive/DriveArbiter.h $(HEADERS) | build
+build/DriveArbiterTest: ros2/drive/test/DriveArbiterTest.cpp ros2/drive/DriveArbiter.cpp ros2/drive/DriveArbiter.h common/RobotConstants.h $(HEADERS) | build
 	$(CXX) $(CPPFLAGS) -Iros2/drive $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp,$^) $(GTEST_LDLIBS) -o $@
 
 # Logger

@@ -38,7 +38,7 @@ find_package(controller_manager REQUIRED)
 find_package(diff_drive_controller REQUIRED)
 add_library(DriveSetup drive/DriveSetup.cpp drive/DriveArbiterController.cpp
     drive/IsaacWheelSystem.cpp drive/DriveArbiter.cpp)
-target_include_directories(DriveSetup PUBLIC drive ../core_systems)
+target_include_directories(DriveSetup PUBLIC drive ../core_systems PRIVATE ..)
 target_link_libraries(DriveSetup PUBLIC controller_manager::controller_manager)
 ament_target_dependencies(DriveSetup PUBLIC geometry_msgs)
 add_executable(DriveSetupTest drive/test/DriveSetupTest.cpp)

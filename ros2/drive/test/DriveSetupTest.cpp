@@ -66,10 +66,15 @@ TEST_F(DriveSetupTest, ManagerActivatesArbiterAndChainsDifferentialDrive) {
     }
 }
 
-TEST_F(DriveSetupTest, StraightTravelAtOneRevolutionPerSecond) {
-    const double revolution = 2 * std::acos(-1.);
-    request(2, .065 * revolution, 0);
-    for (double speed : cycle.velocity) EXPECT_NEAR(speed, revolution, 1e-6);
+TEST_F(DriveSetupTest, StraightTravelAtHalfARevolutionPerSecond) {
+    const double halfRevolution = std::acos(-1.);
+    request(2, .065 * halfRevolution, 0);
+    for (double speed : cycle.velocity) EXPECT_NEAR(speed, halfRevolution, 1e-6);
+}
+
+TEST_F(DriveSetupTest, ExcessiveForwardRequestIsLimitedBeforeWheelConversion) {
+    request(2, 1000, 0);
+    for (double speed : cycle.velocity) EXPECT_NEAR(speed, .35 / .065, 1e-6);
 }
 
 TEST_F(DriveSetupTest, ReverseTurnsBothWheelsBackwards) {
