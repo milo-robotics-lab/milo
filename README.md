@@ -90,7 +90,7 @@ Build from the repository root in Ubuntu 24.04 under WSLg with ROS 2 Jazzy
 configured. The camera, IMU and LiDAR receivers run together in MiloCoreSystems.
 
 ~~~bash
-sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros,rviz2,controller-manager,diff-drive-controller}
+sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros,rviz2,controller-manager,diff-drive-controller}
 source /opt/ros/jazzy/setup.bash
 cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/ros2 -j4
@@ -111,7 +111,7 @@ C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomDrive.py).Path
 
 The viewer displays the camera on the Core Systems bus. The ROS 2 bridge
 publishes the laser scan on /scan and IMU readings on /imu/data.
-Simulation time on /clock comes from the IMU timestamps. Run the independent
+The ROS 2 wheel interface publishes simulation time on /clock. The differential drive controller publishes /wheel/odometry from encoder measurements. Run the independent
 ROS 2 subscriber from a WSL terminal to check the sensor streams. The front
 beam should see a cabinet 4.39 m ahead and the IMU should read gravity at rest.
 

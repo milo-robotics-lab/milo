@@ -16,6 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 def start_milo(context):
     helper = run_path(str(Path(__file__).with_name("StaticTransformParameters.py")))
     parameters = helper["frame_parameters"](LaunchConfiguration("profile").perform(context))
+    geometry = LaunchConfiguration("wheel_geometry").perform(context)
+    if geometry:
+        parameters["wheel_geometry"] = geometry
     return [Node(executable=str(ROOT / "build/ros2/MiloRos"),
                  parameters=[parameters], output="screen", on_exit=Shutdown())]
 
@@ -26,6 +29,7 @@ def generate_launch_description():
         DeclareLaunchArgument("start_core_systems", default_value="true",
                               description="Start Core Systems with SDL. Integration tests supply their own bus and bridge."),
         DeclareLaunchArgument("rviz", default_value="false"),
+        DeclareLaunchArgument("wheel_geometry", default_value=str(ROOT / "build/simulation/WheelGeometry.txt")),
         OpaqueFunction(function=start_milo),
         Node(package="rviz2", executable="rviz2", name="milo_rviz",
              arguments=["-d", str(ROOT / "ros2/config/Milo.rviz")],

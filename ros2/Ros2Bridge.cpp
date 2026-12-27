@@ -6,7 +6,6 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
-#include <rosgraph_msgs/msg/clock.hpp>
 
 namespace milo {
 namespace {
@@ -25,7 +24,6 @@ void Ros2Bridge::start(Bus& bus) {
         node_ = std::make_shared<rclcpp::Node>("milo_bridge", rclcpp::NodeOptions().context(context_));
         auto laser = node_->create_publisher<sensor_msgs::msg::LaserScan>("/scan", rclcpp::SensorDataQoS());
         auto imu = node_->create_publisher<sensor_msgs::msg::Imu>("/imu/data", rclcpp::SensorDataQoS());
-        auto clock = node_->create_publisher<rosgraph_msgs::msg::Clock>("/clock", rclcpp::ClockQoS());
 
         // Publish directly from each Bus worker. No ROS subscription callbacks yet.
         scans_ = bus.subscribe(lidar_scan, [laser](const LidarScan& sample) {
@@ -42,7 +40,7 @@ void Ros2Bridge::start(Bus& bus) {
             msg.ranges = sample.ranges_m;
             laser->publish(msg);
         });
-        inertial_ = bus.subscribe(imu_data, [imu, clock](const ImuData& sample) {
+        inertial_ = bus.subscribe(imu_data, [imu](const ImuData& sample) {
             sensor_msgs::msg::Imu msg;
             msg.header.stamp = stamp(sample.simulation_s);
             msg.header.frame_id = sample.frame_id;
@@ -59,9 +57,6 @@ void Ros2Bridge::start(Bus& bus) {
             q.y = sample.orientation_xyzw[1];
             q.z = sample.orientation_xyzw[2];
             q.w = sample.orientation_xyzw[3];
-            rosgraph_msgs::msg::Clock tick;
-            tick.clock = msg.header.stamp;
-            clock->publish(tick);
             imu->publish(msg);
         });
     } catch (...) {
