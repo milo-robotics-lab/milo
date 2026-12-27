@@ -90,7 +90,7 @@ Build from the repository root in Ubuntu 24.04 under WSLg with ROS 2 Jazzy
 configured. The camera, IMU and LiDAR receivers run together in MiloCoreSystems.
 
 ~~~bash
-sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp}
+sudo apt install build-essential cmake libgtest-dev libsdl2-dev ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,rosgraph-msgs,rmw-fastrtps-cpp,geometry-msgs,tf2-ros,tf2-msgs,ros2launch,launch-ros}
 source /opt/ros/jazzy/setup.bash
 cmake -S ros2 -B build/ros2 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/ros2 -j4
@@ -100,7 +100,7 @@ In PowerShell, generate the model and start the viewer.
 
 ~~~powershell
 C:\isaacsim\python.bat simulation\MiloSimModel.py
-python simulation/WslViewer.py
+python simulation/WslEnvironmentLauncher.py
 ~~~
 
 In another PowerShell terminal, start Isaac Sim 6.0 with Milo parked in the room.
@@ -151,3 +151,39 @@ Each stream has its own increasing sequence. Receivers drop duplicates,
 out-of-order samples and packets from older sessions. Pause/Play preserves the
 session. Stop/Play starts a new one. Bus subscribers can miss samples if
 they process messages more slowly than the publisher.
+
+#### Fixed TF2 frames
+
+[Milo.launch.py](ros2/launch/Milo.launch.py)
+loads the [frame parameters](ros2/launch/StaticTransformParameters.py) and starts
+`MiloRos`, which runs one [C++ broadcaster](ros2/MiloStaticTransforms.cpp) named
+`/milo_static_transforms`. It sends all six transforms in one message on
+`/tf_static` and stays alive so listeners can join later.
+
+The parent of the sensor mounts is `base_link`, centered on the rear axle at
+wheel hub height. X points forward, Y left and Z up. The axle is 0.065 m
+above the floor with the default wheels. No floor offset is added to TF.
+
+| Frame | X, Y, Z from axle (m) | Orientation |
+| --- | --- | --- |
+| chassis_link | 0.125, 0, 0.0675 | Body axes |
+| front_bumper_link | 0.325, 0, 0.0675 | Center of front chassis face |
+| imu_link | 0.125, 0, 0.0675 | Body axes |
+| lidar_link | 0.125, 0, 0.2325 | Body axes |
+| camera_link | 0.331, 0, 0.175 | 10° down |
+| camera_optical_frame | Same origin as camera_link | X right, Y down, Z forward |
+
+The model generator reads the wheel, shell and camera positions from USD.
+The simulation and generator both read [SensorMounts.json](simulation/SensorMounts.json)
+for the IMU offset and centered LiDAR height **relative to the chassis**.
+After editing these mounts, refresh the frames in PowerShell and restart both programs.
+
+```powershell
+C:\isaacsim\python.bat simulation\MiloSimModel.py --frames-only
+```
+
+With the viewer running, use the same ROS environment to check the transforms.
+
+~~~bash
+./build/ros2/MiloFramesTest
+~~~
