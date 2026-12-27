@@ -1,4 +1,4 @@
-"""Chassis-mounted physics sensors and localhost telemetry for Milo."""
+"""Chassis-mounted physics sensors and localhost telemetry for BusDrive."""
 
 from math import cos, pi, sin, tau
 import json

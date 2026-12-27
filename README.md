@@ -106,7 +106,7 @@ python simulation/WslEnvironmentLauncher.py
 In another PowerShell terminal, start Isaac Sim 6.0 with Milo parked in the room.
 
 ~~~powershell
-C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomSensors.py).Path
+C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomDrive.py).Path
 ~~~
 
 The viewer displays the camera on the Core Systems bus. The ROS 2 bridge
@@ -124,7 +124,7 @@ export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 #### LiDAR and IMU on the Bus
 
 [MiloSensors.py](simulation/MiloSensors.py) mounts both sensors for the
-RoomSensors session. The same launch commands above start the receivers.
+RoomDrive session. The same launch commands above start the receivers.
 Both sensor frames use +X forward, +Y left and +Z up.
 
 | Bus topic | Type and receiver | Simulated measurement |
@@ -136,7 +136,7 @@ Each scan samples one pose. Beam 0 points backward at −π radians, beam 180
 points forward and beam 270 points left. The scanner uses ideal distances
 without noise or rolling scan distortion. Building a persistent map is a later step.
 
-[WslSensorRelay](simulation/WslSensorRelay.py) relays one space-separated ASCII datagram
+[WslDriveRelay](simulation/WslDriveRelay.py) relays one space-separated ASCII datagram
 per sample to the same localhost port in WSL. The receivers validate packets
 before publishing. A missing return is `-1` on the wire and positive infinity
 on the Bus.
