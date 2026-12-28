@@ -33,6 +33,7 @@ void SdlDriveInput::handle(const SDL_Event& event, DriveClock::time_point now) {
     const auto key = event.key.keysym.scancode;
     const bool down = event.type == SDL_KEYDOWN;
     if (key == SDL_SCANCODE_SPACE) {
+        brakePressed_ |= down;
         braking_ = down;
         clear();
         return;
@@ -69,12 +70,15 @@ void SdlDriveInput::update(bool focused, DriveClock::time_point now) {
                       - (active(SDL_SCANCODE_S) || active(SDL_SCANCODE_DOWN));
     const int turn = (active(SDL_SCANCODE_A) || active(SDL_SCANCODE_LEFT))
                    - (active(SDL_SCANCODE_D) || active(SDL_SCANCODE_RIGHT));
-    if (forward == forward_ && turn == turn_ && now < nextPublish_) return;
+    if (!brakePressed_ && forward == forward_ && turn == turn_ && now < nextPublish_) return;
+    const bool idle = !held_.any() && !braking_ && !brakePressed_ &&
+                      !forward && !turn && !forward_ && !turn_;
+    brakePressed_ = false;
     forward_ = forward;
     turn_ = turn;
     const double yawRate = forward ? steeringRadS : pivotRadS;
     bus_.publish(manual_drive, {DriveSource::Manual, now, forward * driveSpeedMps,
-                                turn * yawRate, ++sequence_});
+                                turn * yawRate, ++sequence_, idle});
     nextPublish_ = now + 20ms;
 }
 

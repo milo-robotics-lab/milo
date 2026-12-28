@@ -152,7 +152,8 @@ Closing the viewer stops the drive process. Release all keys before restarting.
    for a pivot). Keyboard input stays
    inside Milo. Isaac has no driving key bindings in this mode.
 2. [Ros2Bridge](ros2/Ros2Bridge.cpp) forwards the requested forward and
-   turning speeds to `/drive/manual` as a stamped twist. The timestamp
+   turning speeds to `/drive/manual` as a stamped twist. Idle heartbeats
+   go to `/drive/idle` so they cannot cancel navigation. The timestamp
    preserves the age of the input across the two WSL processes.
 3. [MiloRos](ros2/Main.cpp) hosts the static broadcaster, [IsaacDrive](ros2/drive/IsaacDrive.cpp)
    and the standard ROS 2 [Controller Manager](ros2/drive/DriveSetup.cpp) in one process.
@@ -163,8 +164,8 @@ Closing the viewer stops the drive process. Release all keys before restarting.
    drives one manager read, update and write cycle using simulation time.
 4. [IsaacWheelSystem](ros2/drive/IsaacWheelSystem.cpp) exchanges wheel positions and
    target velocities with the manager. IsaacDrive converts wheel targets from rad/s to degrees/s and echoes
-   the encoder session and sequence. The command timestamp in nanoseconds
-   orders inputs. Zero means watchdog stop. [SimulatedWheels](simulation/SimulatedWheels.py)
+   the encoder session and sequence. The controller output timestamp in nanoseconds
+   orders both sources. Zero means watchdog stop. [SimulatedWheels](simulation/SimulatedWheels.py)
    rejects stale replies after 250 ms and requires neutral before motion
    after a timeout, pause or reset.
 5. The controller estimates pose from measured wheel positions relative
@@ -367,9 +368,9 @@ SLAM Toolbox starts with Milo. It uses `/scan` and the EKF transform to build
 `/map` and publish `map → odom`. Wait for Isaac to play before inspecting the
 map. Restart the environment after a scene reset to start a fresh map.
 Save the occupancy grid from a sourced WSL shell with
-`ros2 run nav2_map_server map_saver_cli -f build/MiloMap`.
+`/opt/ros/jazzy/lib/nav2_map_server/map_saver_cli -f build/MiloMap`.
 
-#### Nav2 preview
+#### Driving to a destination
 
 Nav2 starts alongside mapping. Its global costmap uses the live map and its
 local costmap uses LiDAR. [Navigation.yaml](ros2/config/Navigation.yaml)
@@ -377,13 +378,23 @@ assumes the default chassis dimensions and rear axle origin. The lifecycle
 manager disables heartbeat timeouts so pausing Isaac does not reset the stack.
 
 Wait for the map and active navigation servers, then use **2D Goal Pose**
-in RViz to select known free space. The orange path is `/plan`. Commands on
-`/nav2/cmd_vel` are previews only. Manual driving retains control of the wheels,
-so goals can time out while stationary.
+in RViz. Click in known free space, drag to set the final heading and release.
+Milo starts driving along the orange plan. Click the SDL camera window and
+press WASD or an arrow key to take control, or press Space to stop. Releasing
+the key leaves Milo stopped. Select a fresh goal to resume autonomous driving.
+
+[NavigationGoalManager](ros2/drive/NavigationGoalManager.cpp) receives
+`/goal_pose` and checks drive ownership before sending a Nav2 action.
+Only one goal runs at a time. A replacement waits for the previous goal
+to finish canceling. The arbiter blocks stamped `/nav2/cmd_vel` commands
+on manual takeover without waiting for Nav2. Both velocity commands and
+the idle viewer heartbeat expire after 200 ms. Use `/goal_pose` for all
+destinations, since direct Nav2 action clients bypass the ownership request.
 
 With the normal viewer and RoomDrive running at the starting pose, run the
-following in WSL without another navigation goal. The test requests a path to
-(1, 0) in the map frame, checks for a motion command and cancels its goal.
+following in WSL without another navigation goal. The test drives the
+simulated robot toward (1, 0) in the map frame and checks the path, goal
+result and stopped wheel odometry.
 
 ```bash
 source /opt/ros/jazzy/setup.bash

@@ -1,4 +1,5 @@
 #include "RosRuntime.h"
+#include "NavigationGoalManager.h"
 #include <robot_localization/ros_filter_types.hpp>
 
 namespace milo {
@@ -8,6 +9,7 @@ RosRuntime::RosRuntime(rclcpp::Executor::SharedPtr executor, WheelGeometry geome
     : executor_(std::move(executor)), geometry_(geometry), drive_(std::move(drive)),
       manager_(createDriveManager(executor_, *drive_, geometry_, cycle_)) {
     executor_->add_node(drive_);
+    navigation_ = std::make_unique<NavigationGoalManager>(*drive_, cycle_.arbiter);
     createFilter();
     timer_ = drive_->create_wall_timer(IsaacDrive::pollInterval, [this] { step(); });
 }
@@ -51,6 +53,7 @@ void RosRuntime::createFilter() {
 void RosRuntime::step() {
     IsaacDrive::Sample sample;
     const auto now = manager_->now();
+    navigation_->update(now.nanoseconds());
     switch (drive_->poll(now.nanoseconds(), sample)) {
     case IsaacDrive::Status::Waiting:
         return;

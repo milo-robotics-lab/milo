@@ -30,7 +30,8 @@ void Ros2Bridge::start(Bus& bus) {
         auto imu = node_->create_publisher<sensor_msgs::msg::Imu>("/imu/data", rclcpp::SensorDataQoS());
         using Twist = geometry_msgs::msg::TwistStamped;
         auto manual = node_->create_publisher<Twist>("/drive/manual", 1);
-        manual_ = bus.subscribe(manual_drive, [manual, node = node_](const DriveCommand& input) {
+        auto idle = node_->create_publisher<Twist>("/drive/idle", 1);
+        manual_ = bus.subscribe(manual_drive, [manual, idle, node = node_](const DriveCommand& input) {
             if (input.source != DriveSource::Manual) return;
             // Preserve the time already spent waiting on the bus across the process boundary.
             const auto now = node->now();
@@ -41,7 +42,7 @@ void Ros2Bridge::start(Bus& bus) {
             msg.header.frame_id = "base_link";
             msg.twist.linear.x = input.forward_mps;
             msg.twist.angular.z = input.yaw_rad_s;
-            manual->publish(msg);
+            (input.idle ? idle : manual)->publish(msg);
         });
         scans_ = bus.subscribe(lidar_scan, [laser](const LidarScan& sample) {
             if (sample.ranges_m.empty()) return;

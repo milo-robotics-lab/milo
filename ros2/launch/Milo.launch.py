@@ -54,7 +54,8 @@ def navigation():
         names.append(name)
         actions.append(Node(
             package=package, executable=name, name=name, parameters=[config, {"use_sim_time": True}],
-            remappings=[("cmd_vel", "/nav2/cmd_vel"), ("odom", "/odometry/filtered")], output="screen"))
+            remappings=[("cmd_vel", "/nav2/cmd_vel"), ("odom", "/odometry/filtered"),
+                        ("goal_pose", "/nav2/unused_goal_pose")], output="screen"))
     # A paused Isaac clock can stop server heartbeats indefinitely.
     actions.append(Node(
         package="nav2_lifecycle_manager", executable="lifecycle_manager", name="navigation_lifecycle",

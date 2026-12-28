@@ -30,11 +30,13 @@ ament_target_dependencies(IsaacDrive PUBLIC rclcpp rosgraph_msgs)
 
 find_package(robot_localization REQUIRED)
 find_package(std_srvs REQUIRED)
-add_library(RosRuntime RosRuntime.cpp)
+find_package(nav2_msgs REQUIRED)
+find_package(rclcpp_action REQUIRED)
+add_library(RosRuntime RosRuntime.cpp drive/NavigationGoalManager.cpp)
 target_include_directories(RosRuntime PUBLIC .)
 # Jazzy exports rl_lib through the legacy library list alongside its interface targets.
 target_link_libraries(RosRuntime PUBLIC DriveSetup IsaacDrive ${robot_localization_LIBRARIES})
-ament_target_dependencies(RosRuntime PUBLIC robot_localization nav_msgs sensor_msgs tf2_ros std_srvs)
+ament_target_dependencies(RosRuntime PUBLIC robot_localization nav_msgs sensor_msgs tf2_ros std_srvs nav2_msgs rclcpp_action)
 
 add_executable(MiloRos Main.cpp MiloStaticTransforms.cpp)
 target_link_libraries(MiloRos PRIVATE RosRuntime)
@@ -50,11 +52,10 @@ if(BUILD_TESTING)
     set_tests_properties(DriveSetupTest MiloDrivePipelineTest PROPERTIES RESOURCE_LOCK ros_domain_97)
 
     # These checks need external publishers or a live scene. Run them explicitly.
-    find_package(nav2_msgs REQUIRED)
-    find_package(rclcpp_action REQUIRED)
+    find_package(action_msgs REQUIRED)
     add_executable(NavigationTest test/NavigationTest.cpp)
     target_link_libraries(NavigationTest PRIVATE GTest::gtest_main)
-    ament_target_dependencies(NavigationTest PUBLIC rclcpp rclcpp_action geometry_msgs nav_msgs nav2_msgs)
+    ament_target_dependencies(NavigationTest PUBLIC rclcpp action_msgs geometry_msgs nav_msgs)
 
     add_executable(Ros2DeliveryTest test/Ros2DeliveryTest.cpp)
     target_link_libraries(Ros2DeliveryTest PRIVATE GTest::gtest_main)

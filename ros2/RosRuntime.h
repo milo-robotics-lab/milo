@@ -10,6 +10,8 @@ template<class T> class RosFilter;
 
 namespace milo {
 
+class NavigationGoalManager;
+
 class RosRuntime {
 public:
     RosRuntime(rclcpp::Executor::SharedPtr executor, WheelGeometry geometry,
@@ -25,6 +27,7 @@ private:
     WheelGeometry geometry_;
     std::shared_ptr<IsaacDrive> drive_;
     DriveCycle cycle_;
+    std::unique_ptr<NavigationGoalManager> navigation_;
     std::shared_ptr<controller_manager::ControllerManager> manager_;
     std::shared_ptr<robot_localization::RosFilter<robot_localization::Ekf>> filter_;
     bool initialized_ = false;

@@ -42,6 +42,17 @@ protected:
     }
 };
 
+TEST_F(SdlDriveInputTest, ShortSpaceTapOverridesIdleHeartbeat) {
+    tick(0, 0);
+    EXPECT_TRUE(latest->idle);
+    key(SDL_SCANCODE_SPACE);
+    key(SDL_SCANCODE_SPACE, false);
+    tick(0, 0);
+    EXPECT_FALSE(latest->idle);
+    tick(0, 0);
+    EXPECT_TRUE(latest->idle);
+}
+
 TEST_F(SdlDriveInputTest, HeldWPublishesFreshCommandsAndReleaseBrakes) {
     tick(0, 0);
     key(SDL_SCANCODE_W);

@@ -5,6 +5,34 @@
 namespace milo {
 using namespace std::chrono_literals;
 
+TEST(DriveArbiterTest, IdleAllowsGoalsButManualInputRevokesUntilNextGoal) {
+    DriveArbiter arbiter;
+    const auto t = DriveClock::now();
+    EXPECT_FALSE(arbiter.requestNavigation(t));
+    arbiter.accept({DriveSource::Manual, t, 0, 0, 1, true}, t);
+    ASSERT_TRUE(arbiter.requestNavigation(t));
+    arbiter.accept({DriveSource::Autonomous, t, .2, 0, 2}, t);
+    arbiter.accept({DriveSource::Manual, t + 1ms, 0, 0, 3, true}, t + 1ms);
+    EXPECT_DOUBLE_EQ(arbiter.select(t + 1ms).forward_mps, .2);
+    arbiter.accept({DriveSource::Manual, t + 2ms, -.3, 0, 4}, t + 2ms);
+    EXPECT_FALSE(arbiter.requestNavigation(t + 2ms));
+    arbiter.accept({DriveSource::Autonomous, t + 3ms, .2, 0, 5}, t + 3ms);
+    EXPECT_DOUBLE_EQ(arbiter.select(t + 3ms).forward_mps, -.3);
+    arbiter.accept({DriveSource::Manual, t + 4ms, 0, 0, 6, true}, t + 4ms);
+    EXPECT_FALSE(arbiter.navigating());
+    EXPECT_TRUE(arbiter.requestNavigation(t + 4ms));
+    EXPECT_DOUBLE_EQ(arbiter.select(t + 4ms).forward_mps, 0);
+}
+
+TEST(DriveArbiterTest, LostViewerStopsEvenFreshNav2Velocity) {
+    DriveArbiter arbiter;
+    const auto t = DriveClock::now();
+    arbiter.accept({DriveSource::Manual, t, 0, 0, 1, true}, t);
+    ASSERT_TRUE(arbiter.requestNavigation(t));
+    arbiter.accept({DriveSource::Autonomous, t + 199ms, .2, 0, 2}, t + 199ms);
+    EXPECT_EQ(arbiter.select(t + 200ms).input_id, 0u);
+}
+
 TEST(DriveArbiterTest, DefaultsToManualOnly) {
     DriveArbiter arbiter;
     auto now = DriveClock::now();

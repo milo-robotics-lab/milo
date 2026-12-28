@@ -1,7 +1,17 @@
+behavior_server:
+  ros__parameters:
+    enable_stamped_cmd_vel: true
+
 controller_server:
   ros__parameters:
+    enable_stamped_cmd_vel: true
     odom_topic: /odometry/filtered
     controller_frequency: 20.0
+    goal_checker_plugins: [goal_checker]
+    goal_checker:
+      plugin: nav2_controller::SimpleGoalChecker
+      xy_goal_tolerance: 0.08
+      yaw_goal_tolerance: 0.15
     controller_plugins: [FollowPath]
     FollowPath:
       plugin: nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController
