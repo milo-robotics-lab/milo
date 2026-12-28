@@ -201,7 +201,7 @@ them. Both sensor frames use +X forward, +Y left and +Z up.
 
 Each scan samples one pose. Beam 0 points backward at −π radians, beam 180
 points forward and beam 270 points left. The scanner uses ideal distances
-without noise or rolling scan distortion. Building a persistent map is a later step.
+without noise or rolling scan distortion. SLAM Toolbox accumulates scans into a map.
 
 [WslDriveRelay](simulation/WslDriveRelay.py) relays one space-separated ASCII datagram
 per sample to the same localhost port in WSL. The receivers validate packets
@@ -241,7 +241,7 @@ If you previously configured `ros2` as a standalone project, move the old
 `build/ros2` directory aside first. Keep `build/simulation` for the launcher.
 
 ```bash
-sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller,robot-localization,std-srvs}
+sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller,robot-localization,std-srvs,slam-toolbox,nav2-lifecycle-manager,nav2-map-server}
 source /opt/ros/jazzy/setup.bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_ROS2=ON
 cmake --build build -j4
@@ -359,9 +359,14 @@ profile. The GoogleTests expect the default simulation dimensions.
 ```
 
 The fixed tree is available on `/tf_static` without a running simulator.
-Use `base_link` for static inspection. With the simulation running, select
-`odom` as the RViz fixed frame and view target to watch Milo move.
-SLAM will provide `map → odom`. Do not add static transforms for these links.
+
+#### Live mapping
+
+SLAM Toolbox starts with Milo. It uses `/scan` and the EKF transform to build
+`/map` and publish `map → odom`. Wait for Isaac to play before inspecting the
+map. Restart the environment after a scene reset to start a fresh map.
+Save the occupancy grid from a sourced WSL shell with
+`ros2 run nav2_map_server map_saver_cli -f build/MiloMap`.
 
 #### RViz2 while driving
 
@@ -379,16 +384,14 @@ C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomDrive.py).Path
 ```
 
 Click the SDL camera window for WASD driving. In RViz2, double-click
-**Driving** or **Sensor mounts** in the Views panel. Driving shows the
-latest scan in cyan on a 1 m grid. The rear axle stays centered because
-the fixed frame is `base_link`. Turning Milo rotates the surroundings
-on screen. Sensor mounts zooms in on the rigid frames. Under **Milo
+**Mapping** for a map-fixed view or **Driving** to follow the rear axle.
+Sensor mounts zooms in on the rigid frames. Under **Milo
 frames**, toggle **Show Names** for labels or expand **Frames** to
 isolate individual axes. The IMU and chassis share an origin.
 
 [Milo.rviz](ros2/config/Milo.rviz) uses best-effort delivery for `/scan` and
 the launch file enables simulation time. RViz2 displays the current
-measurements without accumulating a map. Close SDL to stop the group.
+scan over the accumulated map. Close SDL to stop the group.
 To reopen just RViz2 while the ROS viewer is running, in WSL run
 
 ```bash

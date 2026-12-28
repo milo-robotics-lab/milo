@@ -3,6 +3,7 @@
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <nav_msgs/msg/occupancy_grid.hpp>
 #include <rosgraph_msgs/msg/clock.hpp>
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,26 @@
 
 namespace {
 using namespace std::chrono_literals;
+
+TEST(Ros2DeliveryTest, RoomMapContainsFreeSpaceAndObstacles) {
+    rclcpp::init(0, nullptr);
+    auto node = std::make_shared<rclcpp::Node>("milo_map_test");
+    bool mapped = false;
+    auto map = node->create_subscription<nav_msgs::msg::OccupancyGrid>("/map",
+        rclcpp::QoS(1).transient_local(), [&](const nav_msgs::msg::OccupancyGrid& grid) {
+            EXPECT_EQ(grid.header.frame_id, "map");
+            EXPECT_EQ(grid.data.size(), grid.info.width * grid.info.height);
+            mapped = std::count(grid.data.begin(), grid.data.end(), 0) > 100 &&
+                     std::count(grid.data.begin(), grid.data.end(), 100) > 10;
+        });
+    const auto deadline = std::chrono::steady_clock::now() + 12s;
+    while (!mapped && std::chrono::steady_clock::now() < deadline) {
+        rclcpp::spin_some(node);
+        std::this_thread::sleep_for(20ms);
+    }
+    EXPECT_TRUE(mapped);
+    rclcpp::shutdown();
+}
 
 TEST(Ros2DeliveryTest, StationaryRoomSensorsReachIndependentNode) {
     const char* expected = std::getenv("MILO_EXPECT_FRONT_M");
