@@ -22,7 +22,7 @@ Visualization Manager:
       Name: Grid (1 m)
       Enabled: true
       Value: true
-      Reference Frame: base_link
+      Reference Frame: <Fixed Frame>
       Cell Size: 1
       Plane Cell Count: 16
       Plane: XY

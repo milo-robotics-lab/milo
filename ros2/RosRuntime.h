@@ -3,6 +3,11 @@
 #include "DriveSetup.h"
 #include "IsaacDrive.h"
 
+namespace robot_localization {
+class Ekf;
+template<class T> class RosFilter;
+}
+
 namespace milo {
 
 class RosRuntime {
@@ -14,12 +19,15 @@ public:
 private:
     void step();
     void stopManager();
+    void createFilter();
 
     rclcpp::Executor::SharedPtr executor_;
     WheelGeometry geometry_;
     std::shared_ptr<IsaacDrive> drive_;
     DriveCycle cycle_;
     std::shared_ptr<controller_manager::ControllerManager> manager_;
+    std::shared_ptr<robot_localization::RosFilter<robot_localization::Ekf>> filter_;
+    bool initialized_ = false;
     double previous_ = -1;
     rclcpp::TimerBase::SharedPtr timer_;
 };

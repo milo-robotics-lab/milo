@@ -1,4 +1,8 @@
 #include "Bus.h"
+#include "ImuData.h"
+#include <nav_msgs/msg/odometry.hpp>
+#include <tf2_msgs/msg/tf_message.hpp>
+#include <tf2_ros/static_transform_broadcaster.h>
 #include "RosRuntime.h"
 #include "Ros2Bridge.h"
 #include "WheelOdometry.h"
@@ -42,22 +46,29 @@ protected:
     rclcpp::Executor::SharedPtr executor = std::make_shared<rclcpp::executors::SingleThreadedExecutor>();
     std::unique_ptr<RosRuntime> runtime;
     Ros2Bridge bridge;
+    using Odometry = nav_msgs::msg::Odometry;
+    Odometry fused;
+    rclcpp::Subscription<Odometry>::SharedPtr filtered;
 
     void SetUp() override {
         drive = std::make_shared<IsaacDrive>(0, wheels.port());
         runtime = std::make_unique<RosRuntime>(executor, WheelGeometry{.065, .351}, drive);
         bridge.start(bus);
+        filtered = drive->create_subscription<Odometry>("/odometry/filtered", 10,
+            [this](const Odometry& msg) { fused = msg; });
         ASSERT_TRUE(until([&] { return input > 0 && pose.sequence > 0; }, 0, 0));
     }
 
     template<class Predicate>
     bool until(Predicate ready, double angle, std::optional<double> velocity,
-               std::chrono::milliseconds age = 0ms, std::optional<double> rightAngle = {}) {
+               std::chrono::milliseconds age = 0ms, std::optional<double> rightAngle = {},
+               double wheelRate = 0) {
         auto deadline = DriveClock::now() + 6s;
         while (DriveClock::now() < deadline) {
             if (velocity) bus.publish(manual_drive,
                 {DriveSource::Manual, DriveClock::now() - age, *velocity, 0, 1});
             ++sequence;
+            angle += wheelRate * .02;
             std::ostringstream packet;
             packet << std::setprecision(16) << "ME1 " << session << ' ' << sequence << ' ' << sequence * .02
                    << ' ' << angle << ' ' << rightAngle.value_or(angle);
@@ -72,6 +83,51 @@ protected:
         return false;
     }
 };
+
+TEST_F(MiloDrivePipelineTest, FilterPublishesForwardMotionAndMatchingTransform) {
+    geometry_msgs::msg::TransformStamped transform;
+    auto tf = drive->create_subscription<tf2_msgs::msg::TFMessage>("/tf", 10,
+        [&](const tf2_msgs::msg::TFMessage& msg) {
+            for (const auto& t : msg.transforms)
+                if (t.header.frame_id == "odom" && t.child_frame_id == "base_link") transform = t;
+        });
+    ASSERT_TRUE(until([&] {
+        return fused.pose.pose.position.x > .05 && transform.header.stamp == fused.header.stamp;
+    }, 0, 0, 0ms, {}, 4));
+    EXPECT_EQ(fused.header.frame_id, "odom");
+    EXPECT_EQ(fused.child_frame_id, "base_link");
+    EXPECT_NEAR(fused.twist.twist.linear.x, .26, .03);
+    EXPECT_NEAR(transform.transform.translation.x, fused.pose.pose.position.x, 1e-6);
+    EXPECT_NEAR(rclcpp::Time(fused.header.stamp).seconds(), sequence * .02, .12);
+}
+
+TEST_F(MiloDrivePipelineTest, GyroChangesHeadingWithStationaryEncoders) {
+    tf2_ros::StaticTransformBroadcaster frames(drive);
+    geometry_msgs::msg::TransformStamped imu;
+    imu.header.frame_id = "base_link";
+    imu.child_frame_id = "imu_link";
+    imu.transform.rotation.w = 1;
+    frames.sendTransform(imu);
+    ASSERT_TRUE(until([&] {
+        ImuData sample{};
+        sample.simulation_s = sequence * .02;
+        sample.orientation_xyzw[3] = 1;
+        sample.angular_velocity_rad_s[2] = .5;
+        bus.publish(imu_data, sample);
+        return fused.pose.pose.orientation.z > .05;
+    }, 0, 0));
+    EXPECT_NEAR(fused.pose.pose.position.x, 0, .001);
+    EXPECT_GT(fused.twist.twist.angular.z, 0);
+}
+
+TEST_F(MiloDrivePipelineTest, NewSessionClearsFilteredPosition) {
+    ASSERT_TRUE(until([&] { return fused.pose.pose.position.x > .06; }, 0, 0, 0ms, {}, 4));
+    const auto previous = rclcpp::Time(fused.header.stamp);
+    ++session;
+    sequence = 0;
+    ASSERT_TRUE(until([&] { return rclcpp::Time(fused.header.stamp) < previous; }, 0, 0));
+    EXPECT_NEAR(fused.pose.pose.position.x, 0, .001);
+}
 
 TEST_F(MiloDrivePipelineTest, SendsDegreesPerSecondButOnlyEncoderMotionChangesPose) {
     ASSERT_TRUE(until([&] { return left > 0 && right > 0; }, 0, .35));

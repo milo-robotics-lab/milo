@@ -28,23 +28,28 @@ target_include_directories(IsaacDrive PUBLIC drive)
 target_link_libraries(IsaacDrive PUBLIC SensorDrivers)
 ament_target_dependencies(IsaacDrive PUBLIC rclcpp rosgraph_msgs)
 
+find_package(robot_localization REQUIRED)
+find_package(std_srvs REQUIRED)
 add_library(RosRuntime RosRuntime.cpp)
 target_include_directories(RosRuntime PUBLIC .)
-target_link_libraries(RosRuntime PUBLIC DriveSetup IsaacDrive)
+# Jazzy exports rl_lib through the legacy library list alongside its interface targets.
+target_link_libraries(RosRuntime PUBLIC DriveSetup IsaacDrive ${robot_localization_LIBRARIES})
+ament_target_dependencies(RosRuntime PUBLIC robot_localization nav_msgs sensor_msgs tf2_ros std_srvs)
 
 add_executable(MiloRos Main.cpp MiloStaticTransforms.cpp)
 target_link_libraries(MiloRos PRIVATE RosRuntime)
 ament_target_dependencies(MiloRos PUBLIC rclcpp geometry_msgs tf2 tf2_ros)
 
 if(BUILD_TESTING)
+    find_package(tf2_msgs REQUIRED)
     milo_test(DriveSetupTest drive/test DriveSetup)
     ament_target_dependencies(DriveSetupTest PUBLIC rosgraph_msgs)
     milo_test(MiloDrivePipelineTest drive/test RosRuntime Ros2Bridge)
+    ament_target_dependencies(MiloDrivePipelineTest PUBLIC tf2_ros tf2_msgs)
     # Both suites publish /clock on the same ROS domain.
     set_tests_properties(DriveSetupTest MiloDrivePipelineTest PROPERTIES RESOURCE_LOCK ros_domain_97)
 
     # These checks need external publishers or a live scene. Run them explicitly.
-    find_package(tf2_msgs REQUIRED)
     add_executable(Ros2DeliveryTest test/Ros2DeliveryTest.cpp)
     target_link_libraries(Ros2DeliveryTest PRIVATE GTest::gtest_main)
     ament_target_dependencies(Ros2DeliveryTest PUBLIC rclcpp sensor_msgs nav_msgs rosgraph_msgs)

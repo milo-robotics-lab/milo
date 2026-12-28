@@ -48,6 +48,8 @@ std::shared_ptr<controller_manager::ControllerManager> createDriveManager(
             "-p", "wheel_separation:=" + std::to_string(geometry.track_m),
             "-p", "position_feedback:=true", "-p", "open_loop:=false",
             "-p", "enable_odom_tf:=false", "-p", "publish_rate:=60.0",
+            // Initial simulation variances for forward/lateral speed and yaw rate.
+            "-p", "twist_covariance_diagonal:=[0.0004,0.0004,0.0,0.0,0.0,0.0025]",
             "-p", "velocity_rolling_window_size:=1"}}});
     auto manager = std::make_shared<controller_manager::ControllerManager>(
         std::make_unique<IsaacResources>(executor, host, cycle), executor, "controller_manager", "", options);

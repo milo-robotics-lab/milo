@@ -69,6 +69,8 @@ void Ros2Bridge::start(Bus& bus) {
             w.x = sample.angular_velocity_rad_s[0];
             w.y = sample.angular_velocity_rad_s[1];
             w.z = sample.angular_velocity_rad_s[2];
+            // Provisional simulated gyro standard deviation of 0.02 rad/s per axis.
+            msg.angular_velocity_covariance = {0.0004, 0., 0., 0., 0.0004, 0., 0., 0., 0.0004};
             auto& q = msg.orientation;
             q.x = sample.orientation_xyzw[0];
             q.y = sample.orientation_xyzw[1];

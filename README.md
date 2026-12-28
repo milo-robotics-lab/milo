@@ -232,6 +232,7 @@ and GoogleTest. Both use local discovery in the same Ubuntu WSL instance.
 | `lidar/scan` | `/scan` | sensor_msgs/msg/LaserScan | lidar_link |
 | `imu/data` | `/imu/data` | sensor_msgs/msg/Imu | imu_link |
 | ROS 2 differential drive | `/wheel/odometry` | nav_msgs/msg/Odometry | odom → base_link at the rear axle |
+| Planar EKF | `/odometry/filtered` | nav_msgs/msg/Odometry | odom → base_link and dynamic TF |
 | Isaac wheel interface | `/clock` | rosgraph_msgs/msg/Clock | Simulation seconds |
 
 Build from the repository root in Ubuntu 24.04 with the ROS 2 Jazzy apt
@@ -240,7 +241,7 @@ If you previously configured `ros2` as a standalone project, move the old
 `build/ros2` directory aside first. Keep `build/simulation` for the launcher.
 
 ```bash
-sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller}
+sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller,robot-localization,std-srvs}
 source /opt/ros/jazzy/setup.bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_ROS2=ON
 cmake --build build -j4
@@ -277,7 +278,26 @@ measured front range in metres. The test checks advancing timestamps,
 frame IDs, scan dimensions, front distance, gravity, gyro, odometry and clock.
 Scan and IMU subscribers use sensor-data QoS. Each scan represents one
 instant with a nominal 0.1 s period. Restarting Milo resets the wheel
-odometry origin. Dynamic TF, calibrated covariances, fusion and SLAM remain pending.
+odometry origin.
+
+#### Local motion estimate
+
+[RosRuntime](ros2/RosRuntime.cpp) hosts the Jazzy `robot_localization` EKF
+inside MiloRos. Driving starts the simulation clock. Once it advances,
+`milo_ekf` fuses wheel forward speed, the zero lateral speed constraint,
+wheel yaw rate and IMU yaw rate in 2D. It skips encoder-derived pose,
+simulated orientation and acceleration. The filter targets 30 Hz in simulation
+time and starts fresh on a new encoder session. SDL still shows raw wheel odometry.
+
+Initial standard deviations are 0.02 m/s for both planar wheel speeds,
+0.05 rad/s for wheel yaw rate and 0.02 rad/s for gyro rates. These are
+simulation tuning assumptions. Compare with Isaac ground truth before
+relying on the relative weights, particularly during slip.
+
+Run `./build/ros2/MiloDrivePipelineTest` in WSL without Isaac to exercise
+synthetic wheel and IMU feedback. During an Isaac run, inspect the estimate
+with `ros2 topic echo /odometry/filtered --once` or
+`/opt/ros/jazzy/lib/tf2_ros/tf2_echo odom base_link`.
 
 #### Fixed TF2 frames
 
@@ -339,7 +359,8 @@ profile. The GoogleTests expect the default simulation dimensions.
 ```
 
 The fixed tree is available on `/tf_static` without a running simulator.
-Use `base_link` as the fixed frame until an EKF publishes `odom → base_link`.
+Use `base_link` for static inspection. With the simulation running, select
+`odom` as the RViz fixed frame and view target to watch Milo move.
 SLAM will provide `map → odom`. Do not add static transforms for these links.
 
 #### RViz2 while driving
