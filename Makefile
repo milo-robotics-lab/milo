@@ -34,6 +34,16 @@ build:
 demo: build/SubscriptionTest
 	./build/SubscriptionTest
 
+ROBOT_OBJECTS := $(patsubst %.cpp,build/%.o,$(wildcard sensor_drivers/*.cpp))
+ROBOT_HEADERS := $(wildcard sensor_drivers/*.h) $(HEADERS)
+
+build/%.o: %.cpp $(ROBOT_HEADERS) | build
+	mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -O2 -c $< -o $@
+
+build/%Test: sensor_drivers/test/%Test.cpp $(ROBOT_OBJECTS) $(ROBOT_HEADERS) $(CORE_OBJECTS) | build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(GTEST_CPPFLAGS) $(filter %.cpp %.o,$^) $(GTEST_LDLIBS) -o $@
+
 # Logger
 LOGGER_SRC := common/logging/LoggerManager.cpp
 LOGGER_HEADERS := $(wildcard common/logging/*.h common/errors/*.h)
