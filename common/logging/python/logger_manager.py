@@ -1,73 +1,113 @@
 import logging
 import queue
 import sys
+import threading
 
+from dataclasses import dataclass
 from logging.handlers import QueueHandler, QueueListener
-from .log_config import LogCode, LogConfigMap
+
+from .log_config import (
+    LogCode,
+    LogConfigMap,
+    LoggerConfig,
+)
+
+
+@dataclass
+class LoggerEntry:
+    logger: logging.Logger
+    log_configs: LogConfigMap
 
 
 class DroppingQueueHandler(QueueHandler):
-    """Never wait for queue capacity during logging."""
+    """Drop the oldest log when the queue is full."""
 
     def __init__(self, log_queue):
         super().__init__(log_queue)
         self.dropped_count = 0
+        self._count_lock = threading.Lock()
 
     def enqueue(self, record):
         try:
             self.queue.put_nowait(record)
+            return
         except queue.Full:
-            self.dropped_count += 1
+            pass
+
+        try:
+            self.queue.get_nowait()
+            with self._count_lock:
+                self.dropped_count += 1
+        except queue.Empty:
+            pass
+
+        try:
+            self.queue.put_nowait(record)
+        except queue.Full:
+            with self._count_lock:
+                self.dropped_count += 1
+
+    def get_dropped_count(self):
+        with self._count_lock:
+            return self.dropped_count
 
 
 class DrainingQueueListener(QueueListener):
-    """Allow the queue to drain before shutdown."""
+    """Drain queued logs before stopping."""
 
     def enqueue_sentinel(self):
-        # Blocking is acceptable during shutdown.
+        # Blocking is allowed during shutdown.
         self.queue.put(self._sentinel)
 
+class MiloFormatter(logging.Formatter):
+    def format(self, record):
+        original_name = record.name
+
+        try:
+            if record.name.startswith("milo."):
+                record.name = record.name[5:]
+
+            return super().format(record)
+        finally:
+            record.name = original_name
 
 class LoggerManager:
     def __init__(
         self,
-        level: int = logging.INFO,
-        queue_size: int = 8192,
+        config: LoggerConfig | None = None,
     ):
-        if queue_size <= 0:
-            raise ValueError("queue_size must be positive")
+        self._config = config or LoggerConfig()
 
-        self._loggers: dict[str, logging.Logger] = {}
-        self._configs: dict[str, LogConfigMap] = {}
+        if self._config.queue_size <= 0:
+            raise ValueError("Queue size must be positive")
+
+        self._mutex = threading.RLock()
+        self._loggers: dict[str, LoggerEntry] = {}
         self._closed = False
 
-        self._queue = queue.Queue(maxsize=queue_size)
-        self._handler = DroppingQueueHandler(self._queue)
-
-        self._console = logging.StreamHandler(sys.stdout)
-        self._console.setFormatter(
-            logging.Formatter(
-                "[%(asctime)s] [%(name)s] "
-                "[%(levelname)s] %(message)s"
-            )
+        # Shared asynchronous queue.
+        self._queue = queue.Queue(
+            maxsize=self._config.queue_size
         )
+
+        self._handler = DroppingQueueHandler(
+            self._queue
+        )
+
+        # Docker captures stdout.
+        self._console = logging.StreamHandler(sys.stdout)
+
+        formatter = MiloFormatter(
+            self._config.pattern,
+            datefmt="%Y-%m-%d %H:%M:%S",
+        )
+        self._console.setFormatter(formatter)
 
         self._listener = DrainingQueueListener(
             self._queue,
             self._console,
             respect_handler_level=True,
         )
-
-        self._root = logging.getLogger("milo")
-
-        if self._root.handlers:
-            raise RuntimeError(
-                "MILO LoggerManager is already configured"
-            )
-
-        self._root.setLevel(level)
-        self._root.propagate = False
-        self._root.addHandler(self._handler)
 
         self._listener.start()
 
@@ -76,30 +116,61 @@ class LoggerManager:
         name: str,
         log_configs: LogConfigMap | None = None,
     ) -> None:
-        if self._closed:
-            raise RuntimeError("LoggerManager is closed")
+        with self._mutex:
+            if self._closed:
+                raise RuntimeError(
+                    "LoggerManager is closed"
+                )
 
-        if not name:
-            raise ValueError("Invalid logger name")
+            if not isinstance(name, str) or not name:
+                raise ValueError("Invalid logger name")
 
-        if name in self._loggers:
-            raise ValueError("Logger already registered")
+            if name in self._loggers:
+                raise ValueError(
+                    "Logger already registered"
+                )
 
-        logger = logging.getLogger(f"milo.{name}")
-        logger.setLevel(logging.NOTSET)
-        logger.propagate = True
+            logger = logging.getLogger(f"milo.{name}")
 
-        self._loggers[name] = logger
-        self._configs[name] = dict(log_configs or {})
+            # Prevent different managers from owning
+            # the same logger simultaneously.
+            if any(
+                isinstance(h, DroppingQueueHandler)
+                for h in logger.handlers
+            ):
+                raise RuntimeError(
+                    "Logger is already managed"
+                )
 
-    def get_logger(self, name: str) -> logging.Logger:
-        if self._closed:
-            raise RuntimeError("LoggerManager is closed")
+            logger.setLevel(self._config.level)
+            logger.propagate = False
+            logger.addHandler(self._handler)
 
-        if name not in self._loggers:
-            raise ValueError("Logger not found")
+            self._loggers[name] = LoggerEntry(
+                logger=logger,
+                log_configs=dict(log_configs or {}),
+            )
 
-        return self._loggers[name]
+    def get_logger_entry(
+        self,
+        name: str,
+    ) -> LoggerEntry:
+        with self._mutex:
+            if self._closed:
+                raise RuntimeError(
+                    "LoggerManager is closed"
+                )
+
+            if name not in self._loggers:
+                raise ValueError("Logger not found")
+
+            return self._loggers[name]
+
+    def get_logger(
+        self,
+        name: str,
+    ) -> logging.Logger:
+        return self.get_logger_entry(name).logger
 
     def report(
         self,
@@ -107,19 +178,19 @@ class LoggerManager:
         code: LogCode,
         additional_message: str = "",
     ) -> None:
-        logger = self.get_logger(name)
-        configs = self._configs[name]
+        entry = self.get_logger_entry(name)
 
-        if code not in configs:
+        if code not in entry.log_configs:
             raise ValueError("Unknown log code")
 
-        config = configs[code]
+        config = entry.log_configs[code]
+
         message = config.message
 
         if additional_message:
             message += f" {additional_message}"
 
-        logger.log(
+        entry.logger.log(
             config.level,
             "%s: %s",
             code.name,
@@ -128,16 +199,22 @@ class LoggerManager:
 
     @property
     def dropped_count(self) -> int:
-        return self._handler.dropped_count
+        return self._handler.get_dropped_count()
 
     def shutdown(self) -> None:
-        if self._closed:
-            return
+        with self._mutex:
+            if self._closed:
+                return
 
-        self._closed = True
-        self._root.removeHandler(self._handler)
+            self._closed = True
 
-        # Drain queued logs before closing the stream.
+            for entry in self._loggers.values():
+                logger = entry.logger
+                logger.removeHandler(self._handler)
+
+            self._loggers.clear()
+
+        # Drain queue and stop worker thread.
         self._listener.stop()
 
         self._handler.close()

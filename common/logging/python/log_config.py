@@ -16,3 +16,13 @@ class LogConfig:
 
 
 LogConfigMap: TypeAlias = dict[LogCode, LogConfig]
+
+
+@dataclass(frozen=True)
+class LoggerConfig:
+    level: int = logging.DEBUG
+    queue_size: int = 8192
+    pattern: str = (
+        "[%(asctime)s.%(msecs)03d] "
+        "[%(name)s] [%(levelname)s] %(message)s"
+    )
