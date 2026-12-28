@@ -1,4 +1,5 @@
-CPPFLAGS += -I. -Icore_systems
+CPPFLAGS += -I. -Icore_systems -Isensor_drivers
+DRIVER_TESTS := $(patsubst sensor_drivers/test/%.cpp,build/%,$(wildcard sensor_drivers/test/*Test.cpp))
 CXXFLAGS += -std=c++17 -Wall -Wextra -Wpedantic -pthread
 HEADERS := $(wildcard core_systems/*.h)
 CORE_OBJECTS := build/Subscription.o build/ComponentManager.o
@@ -12,8 +13,11 @@ test: build/BusTest build/LifecycleTest build/SubscriptionTest build/LoggerTest 
 	MILO_TEST_VIDEO="$(abspath $(TEST_VIDEO))" ./build/CameraTest
 
 ifeq ($(shell uname -s),Darwin)
+SDL2_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix sdl2)
 GTEST_PREFIX ?= $(shell command -v brew >/dev/null && brew --prefix googletest)
 endif
+SDL2_CPPFLAGS = $(if $(SDL2_PREFIX),-I$(SDL2_PREFIX)/include)
+SDL2_LDLIBS = $(if $(SDL2_PREFIX),-L$(SDL2_PREFIX)/lib) -lSDL2
 GTEST_CPPFLAGS = $(if $(GTEST_PREFIX),-I$(GTEST_PREFIX)/include)
 GTEST_LDLIBS = $(if $(GTEST_PREFIX),-L$(GTEST_PREFIX)/lib) -lgtest_main -lgtest
 
