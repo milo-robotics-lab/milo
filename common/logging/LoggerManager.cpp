@@ -1,55 +1,26 @@
 #include "LoggerManager.h"
 
-#include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 
 #include <stdexcept>
 #include <vector>
-#include <iostream>
 
 namespace milo {
 
 LoggerManager::LoggerManager(
-    std::filesystem::path log_dir,
     const LoggerConfig& config
-) : log_dir_(std::move(log_dir)), config_(config)
+) : config_(config)
 {
-    if (log_dir_.empty())
-    {
-        throw std::invalid_argument("Log directory cannot be empty");
+    if (!spdlog::thread_pool()) {
+        spdlog::init_thread_pool(8192, 1);
     }
 
-    if (config_.max_bytes == 0) {
-        throw std::invalid_argument(
-            "Log rotation size must be greater than zero"
-        );
-    }
-    std::filesystem::create_directories(log_dir_);
+    // Docker captures stdout.
+    auto console_sink =
+        std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 
-    // One shared file sink for all components.
-    const auto filename = log_dir_ / "milo.log";
-
-    auto file_sink = std::make_shared<
-        spdlog::sinks::rotating_file_sink_mt
-    >(
-        filename.string(),
-        config_.max_bytes,
-        config_.backup_count
-    );
-
-    file_sink->set_pattern(config_.pattern);
-
-    sinks_.push_back(file_sink);
-
-    // Optional console output.
-    if (config_.console) {
-        auto console_sink =
-            std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
-
-        console_sink->set_pattern(config_.pattern);
-
-        sinks_.push_back(console_sink);
-    }
+    console_sink->set_pattern(config_.pattern);
+    sinks_.push_back(console_sink);
 }
 
 void LoggerManager::set_logger(
@@ -68,7 +39,13 @@ void LoggerManager::set_logger(
         throw std::invalid_argument("already registered.");
     }
 
-    auto logger = std::make_shared<spdlog::logger>(name, sinks_.begin(), sinks_.end());
+    auto logger = std::make_shared<spdlog::async_logger>(
+        name,
+        sinks_.begin(),
+        sinks_.end(),
+        spdlog::thread_pool(),
+        spdlog::async_overflow_policy::overrun_oldest
+    );
 
     logger->set_level(config_.level);
     logger->flush_on(spdlog::level::err);

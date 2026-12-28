@@ -1,6 +1,8 @@
 #pragma once
 
 #include <spdlog/spdlog.h>
+#include <spdlog/async.h>
+#include <spdlog/async_logger.h>
 
 #include <filesystem>
 #include <memory>
@@ -29,7 +31,7 @@ struct LoggerEntry {
 
 class LoggerManager {
 public:
-    explicit LoggerManager(std::filesystem::path log_dir, const LoggerConfig& config = {});
+    explicit LoggerManager(const LoggerConfig& config = {});
     void set_logger(const std::string& name, const LogConfigMap& log_configs={});
     LoggerEntry get_logger_entry(
         const std::string& name
@@ -41,7 +43,6 @@ public:
 protected:
 private:
     mutable std::mutex mutex_;
-    std::filesystem::path log_dir_;
     std::unordered_map<std::string, LoggerEntry> loggers_;
 
     LoggerConfig config_;
