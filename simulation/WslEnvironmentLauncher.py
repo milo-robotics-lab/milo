@@ -21,14 +21,14 @@ def windows():
         source.bind(ADDRESS)
         source.settimeout(0.25)
         relay = resources.enter_context(subprocess.Popen(
-            [sys.executable, str(Path(__file__).with_name("WslSensorRelay.py"))]))
+            [sys.executable, str(Path(__file__).with_name("WslDriveRelay.py"))]))
         resources.callback(lambda: relay.terminate() if relay.poll() is None else None)
         with subprocess.Popen(["wsl.exe", "--", "python3", "simulation/WslEnvironmentLauncher.py", *OPTIONS],
                               cwd=Path(__file__).resolve().parents[1], stdin=subprocess.PIPE) as child:
             while child.poll() is None:
                 if relay.poll() is not None:
                     child.stdin.close()
-                    raise RuntimeError("Sensor relay stopped")
+                    raise RuntimeError("Drive relay stopped")
                 try:
                     packet = source.recv(65535)
                 except socket.timeout:
@@ -57,7 +57,7 @@ def linux():
                     continue
                 packet = sys.stdin.buffer.read(SIZE)
                 if len(packet) != SIZE:
-                    # Let ROS Launch stop the viewer and the static broadcaster.
+                    # Let ROS Launch stop the viewer and the ROS drive process.
                     viewer.send_signal(signal.SIGINT)
                     break
                 target.sendto(packet, ADDRESS)
