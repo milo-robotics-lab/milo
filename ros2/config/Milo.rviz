@@ -28,6 +28,15 @@ Visualization Manager:
         Reliability Policy: Reliable
         Durability Policy: Transient Local
         Depth: 1
+    - Class: rviz_default_plugins/Path
+      Name: Nav2 plan
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /plan
+      Color: 255; 160; 40
+      Line Style: Billboards
+      Line Width: 0.035
     - Class: rviz_default_plugins/Grid
       Name: Grid (1 m)
       Enabled: true
@@ -78,6 +87,8 @@ Visualization Manager:
     - Class: rviz_default_plugins/Select
     - Class: rviz_default_plugins/FocusCamera
     - Class: rviz_default_plugins/Measure
+    - Class: rviz_default_plugins/SetGoal
+      Topic: /goal_pose
   Views:
     Current:
       Class: rviz_default_plugins/Orbit

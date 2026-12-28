@@ -50,6 +50,12 @@ if(BUILD_TESTING)
     set_tests_properties(DriveSetupTest MiloDrivePipelineTest PROPERTIES RESOURCE_LOCK ros_domain_97)
 
     # These checks need external publishers or a live scene. Run them explicitly.
+    find_package(nav2_msgs REQUIRED)
+    find_package(rclcpp_action REQUIRED)
+    add_executable(NavigationTest test/NavigationTest.cpp)
+    target_link_libraries(NavigationTest PRIVATE GTest::gtest_main)
+    ament_target_dependencies(NavigationTest PUBLIC rclcpp rclcpp_action geometry_msgs nav_msgs nav2_msgs)
+
     add_executable(Ros2DeliveryTest test/Ros2DeliveryTest.cpp)
     target_link_libraries(Ros2DeliveryTest PRIVATE GTest::gtest_main)
     ament_target_dependencies(Ros2DeliveryTest PUBLIC rclcpp sensor_msgs nav_msgs rosgraph_msgs)

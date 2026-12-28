@@ -242,6 +242,7 @@ If you previously configured `ros2` as a standalone project, move the old
 
 ```bash
 sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller,robot-localization,std-srvs,slam-toolbox,nav2-lifecycle-manager,nav2-map-server}
+sudo apt install ros-jazzy-nav2-{msgs,planner,controller,bt-navigator,behaviors,navfn-planner,regulated-pure-pursuit-controller} ros-jazzy-rclcpp-action
 source /opt/ros/jazzy/setup.bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_ROS2=ON
 cmake --build build -j4
@@ -367,6 +368,28 @@ SLAM Toolbox starts with Milo. It uses `/scan` and the EKF transform to build
 map. Restart the environment after a scene reset to start a fresh map.
 Save the occupancy grid from a sourced WSL shell with
 `ros2 run nav2_map_server map_saver_cli -f build/MiloMap`.
+
+#### Nav2 preview
+
+Nav2 starts alongside mapping. Its global costmap uses the live map and its
+local costmap uses LiDAR. [Navigation.yaml](ros2/config/Navigation.yaml)
+assumes the default chassis dimensions and rear axle origin. The lifecycle
+manager disables heartbeat timeouts so pausing Isaac does not reset the stack.
+
+Wait for the map and active navigation servers, then use **2D Goal Pose**
+in RViz to select known free space. The orange path is `/plan`. Commands on
+`/nav2/cmd_vel` are previews only. Manual driving retains control of the wheels,
+so goals can time out while stationary.
+
+With the normal viewer and RoomDrive running at the starting pose, run the
+following in WSL without another navigation goal. The test requests a path to
+(1, 0) in the map frame, checks for a motion command and cancels its goal.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+MILO_TEST_ROOM=1 ./build/ros2/NavigationTest
+```
 
 #### RViz2 while driving
 

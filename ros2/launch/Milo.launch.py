@@ -26,7 +26,7 @@ def start_milo(context):
         parameters["wheel_geometry"] = geometry
     actions = [Node(executable=str(ROOT / "build/ros2/MiloRos"),
                     parameters=[parameters], output="screen", on_exit=stop_group)]
-    actions.extend(mapping())
+    actions.extend(navigation())
     if IfCondition(LaunchConfiguration("rviz")).evaluate(context):
         arguments = ["-d", str(ROOT / "ros2/config/Milo.rviz")]
         actions.append(Node(package="rviz2", executable="rviz2", name="milo_rviz",
@@ -34,7 +34,7 @@ def start_milo(context):
     return actions
 
 
-def mapping():
+def navigation():
     from ament_index_python.packages import get_package_share_directory
     defaults = Path(get_package_share_directory("slam_toolbox")) / "config/mapper_params_online_async.yaml"
     actions = [Node(
@@ -44,6 +44,17 @@ def mapping():
                                "minimum_travel_distance": 0.1, "minimum_travel_heading": 0.1,
                                "minimum_time_interval": 0.1}], output="screen")]
     names = ["slam_toolbox"]
+    config = ROOT / "ros2/config/Navigation.yaml"
+    for package, name in [
+        ("nav2_controller", "controller_server"),
+        ("nav2_planner", "planner_server"),
+        ("nav2_behaviors", "behavior_server"),
+        ("nav2_bt_navigator", "bt_navigator"),
+    ]:
+        names.append(name)
+        actions.append(Node(
+            package=package, executable=name, name=name, parameters=[config, {"use_sim_time": True}],
+            remappings=[("cmd_vel", "/nav2/cmd_vel"), ("odom", "/odometry/filtered")], output="screen"))
     # A paused Isaac clock can stop server heartbeats indefinitely.
     actions.append(Node(
         package="nav2_lifecycle_manager", executable="lifecycle_manager", name="navigation_lifecycle",
