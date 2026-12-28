@@ -4,6 +4,8 @@ from dataclasses import dataclass, fields
 from math import hypot, isfinite, radians, tan
 from pathlib import Path
 
+import argparse
+import json
 import os
 import sys
 
@@ -191,6 +193,35 @@ def build_robot(d):
     return stage
 
 
+def write_frames(robot):
+    """Measure the generated USD at rest, before the simulator starts moving it."""
+    def position(part):
+        prim = robot.GetPrimAtPath("/Milo/" + part)
+        return UsdGeom.Xformable(prim).GetLocalTransformation().ExtractTranslation()
+
+    mounts = json.loads(Path(__file__).with_name("SensorMounts.json").read_text(encoding="utf-8"))
+    axle = (position("LeftWheel") + position("RightWheel")) * .5
+    chassis = position("Chassis") - axle
+    front = robot.GetPrimAtPath("/Milo/Chassis/Shell").GetAttribute("xformOp:scale").Get()[0] / 2
+    camera = robot.GetPrimAtPath("/Milo/Chassis/Camera")
+    # USD looks along -Z. camera_link uses +X forward with positive pitch down.
+    pitch = 90 - camera.GetAttribute("xformOp:rotateXYZ").Get()[0]
+
+    def pose(offset, pitch_deg=0):
+        return {"xyz_m": [round(v, 8) for v in offset], "rpy_deg": [0, pitch_deg, 0]}
+
+    frames = {
+        "chassis_link": pose(chassis),
+        "front_bumper_link": pose(chassis + V(front, 0, 0)),
+        "imu_link": pose(chassis + V(*mounts["imu_xyz_m"])),
+        "lidar_link": pose(chassis + V(0, 0, mounts["lidar_z_m"])),
+        "camera_link": pose(chassis + position("Chassis/Camera"), pitch),
+    }
+    path = OUTPUT / "TfFrames.json"
+    path.write_text(json.dumps(frames, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    print(path)
+
+
 def main():
     robot = build_robot(CONFIG)
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -207,8 +238,15 @@ def main():
     scene = Usd.Stage.Open(scene_path)
     scene.DefinePrim("/World/Milo").GetReferences().AddReference("./Milo.usda")
     scene.GetRootLayer().Save()
+    write_frames(robot)
     print(scene_path)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--frames-only", action="store_true",
+                        help="Generate TF from the existing Milo.usda without replacing either USD file")
+    if parser.parse_args().frames_only:
+        write_frames(Usd.Stage.Open(str(OUTPUT / "Milo.usda")))
+    else:
+        main()

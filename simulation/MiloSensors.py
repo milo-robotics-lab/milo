@@ -1,6 +1,8 @@
 """Chassis-mounted physics sensors and localhost telemetry for Milo."""
 
 from math import cos, pi, sin, tau
+import json
+from pathlib import Path
 import socket
 
 from omni.physx import get_physx_scene_query_interface
@@ -13,7 +15,8 @@ class MiloSensors:
     RAYS = 360
     SCAN_HZ = 10
     MIN_M, MAX_M = 0.10, 12.0
-    LIDAR_Z = 0.165  # metres above chassis origin, above the webcam
+    MOUNTS = json.loads(Path(__file__).with_name("SensorMounts.json").read_text(encoding="utf-8"))
+    LIDAR_Z = MOUNTS["lidar_z_m"]
     IMU_PORT, LIDAR_PORT = 49004, 49005
 
     def __init__(self, stage, root, session_id):
@@ -30,7 +33,7 @@ class MiloSensors:
             imu_path = body + "/Imu"
             lidar_path = body + "/Lidar"
             if not stage.GetPrimAtPath(imu_path):
-                IMU.create(imu_path, translations=[[0., 0., 0.]])
+                IMU.create(imu_path, translations=[self.MOUNTS["imu_xyz_m"]])
             if not stage.GetPrimAtPath(lidar_path):
                 UsdGeom.Xform.Define(stage, lidar_path).AddTranslateOp().Set(Gf.Vec3d(0, 0, self.LIDAR_Z))
         self.imu = IMUSensor(imu_path)
