@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config gdb git ca-certificates \
     libgtest-dev libspdlog-dev nlohmann-json3-dev libopencv-dev \
     v4l-utils ffmpeg \
+    python3 python3-pytest \
     && rm -rf /var/lib/apt/lists/*
 # Install magic_enum v0.9.8
 RUN git clone --depth 1 --branch v0.9.8 \
