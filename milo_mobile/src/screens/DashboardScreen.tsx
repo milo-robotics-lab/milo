@@ -66,6 +66,10 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
 
   const handleAiSubmit = async () => {
     Keyboard.dismiss();
+    if (isStopped) {
+      showToast('Safety Stop is active. Restart MILO before sending commands.', 'error');
+      return;
+    }
     const cleanCmd = command.trim();
     if (!cleanCmd) {
       showToast('Enter a command for MILO first.', 'error');
@@ -105,6 +109,7 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleMicToggle = async () => {
+    if (isStopped) return;
     if (isListening) {
       stopSpeechRecognition();
       setMicStatus('Microphone stopped');
@@ -208,6 +213,8 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleSafetyStop = () => {
+    stopSpeechRecognition();
+    setRoomModalOpen(false);
     triggerSafetyStop();
     setShowEmergencyModal(true);
   };
@@ -248,30 +255,50 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
           {/* Enlarged AI Command Box */}
           <View style={styles.sectionCard}>
             <Text style={styles.label}>AI Command</Text>
-            <View style={[styles.commandBox, isListening && styles.commandBoxActive]}>
+            <View
+              style={[
+                styles.commandBox,
+                isListening && styles.commandBoxActive,
+                isStopped && styles.disabledControl,
+              ]}
+            >
               <TextInput
                 style={styles.commandInput}
-                placeholder={isListening ? 'Listening...' : 'What would you like MILO to do?'}
+                placeholder={
+                  isStopped
+                    ? 'Safety Stop active — restart MILO to send commands'
+                    : isListening
+                    ? 'Listening...'
+                    : 'What would you like MILO to do?'
+                }
                 placeholderTextColor="#94A3B8"
                 value={command}
                 onChangeText={setCommand}
+                editable={!isStopped}
                 multiline
                 numberOfLines={2}
                 textAlignVertical="top"
               />
               <View style={styles.commandActions}>
                 <TouchableOpacity
-                  style={[styles.micBtn, isListening && styles.micBtnActive]}
+                  style={[
+                    styles.micBtn,
+                    isListening && styles.micBtnActive,
+                    isStopped && styles.disabledBtn,
+                  ]}
                   onPress={handleMicToggle}
+                  disabled={isStopped}
+                  accessibilityState={{ disabled: isStopped }}
                   hitSlop={8}
                 >
                   <MicIcon size={20} color={isListening ? '#FFFFFF' : '#0284C7'} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.sendBtn}
+                  style={[styles.sendBtn, (isSendingAi || isStopped) && styles.disabledBtn]}
                   onPress={handleAiSubmit}
-                  disabled={isSendingAi}
+                  disabled={isSendingAi || isStopped}
+                  accessibilityState={{ disabled: isSendingAi || isStopped }}
                 >
                   {isSendingAi ? (
                     <ActivityIndicator size="small" color="#FFFFFF" />
@@ -299,8 +326,10 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
 
           {/* Room / Waypoint Selector */}
           <TouchableOpacity
-            style={styles.dropdown}
+            style={[styles.dropdown, isStopped && styles.disabledControl]}
             onPress={() => setRoomModalOpen(true)}
+            disabled={isStopped}
+            accessibilityState={{ disabled: isStopped }}
             activeOpacity={0.75}
           >
             <Text style={[styles.dropdownText, !selectedRoom && styles.placeholderText]}>
@@ -344,8 +373,11 @@ export const DashboardScreen: React.FC<Props> = ({ navigation }) => {
             {ROOMS.map((room) => (
               <TouchableOpacity
                 key={room}
-                style={styles.roomOption}
+                style={[styles.roomOption, isStopped && styles.disabledControl]}
+                disabled={isStopped}
+                accessibilityState={{ disabled: isStopped }}
                 onPress={() => {
+                  if (isStopped) return;
                   setSelectedRoom(room);
                   selectWaypoint(room);
                   setRoomModalOpen(false);
@@ -625,4 +657,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   modalConfirmText: { color: '#FFFFFF', fontWeight: '700' },
+  disabledControl: { opacity: 0.5 },
+  disabledBtn: { opacity: 0.45 },
 });

@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
+  AppStateStatus,
   Keyboard,
   StyleSheet,
   Text,
@@ -9,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Slider from '@react-native-community/slider';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useMilo } from '../context/MiloContext';
 import { KeyboardScreen } from '../components/KeyboardScreen';
 import { VirtualJoystick } from '../components/VirtualJoystick';
@@ -29,6 +31,34 @@ export const ManualDriveScreen: React.FC = () => {
   const [speedPercent, setSpeedPercent] = useState(50);
   const [speedInput, setSpeedInput] = useState('50');
   const [isEditingSpeed, setIsEditingSpeed] = useState(false);
+
+  const sendDriveVectorRef = useRef(sendDriveVector);
+  useEffect(() => {
+    sendDriveVectorRef.current = sendDriveVector;
+  }, [sendDriveVector]);
+
+  // Stop the robot whenever the screen blurs or unmounts
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        sendDriveVectorRef.current(0, 0);
+      };
+    }, [])
+  );
+
+  // Stop the robot if the app is backgrounded or becomes inactive
+  useEffect(() => {
+    const handleAppStateChange = (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        sendDriveVectorRef.current(0, 0);
+      }
+    };
+
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      subscription.remove();
+    };
+  }, []);
 
   // Sync input from slider only when not actively typing
   useEffect(() => {

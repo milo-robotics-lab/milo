@@ -1,6 +1,16 @@
-import React, { createContext, useContext, useState, useRef } from 'react';
+import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RobotState, SafetySettings } from '../types/milo';
 import { ToastBanner, ToastMessage } from '../components/ToastBanner';
+
+const ROBOT_WS_URL = process.env.EXPO_PUBLIC_ROBOT_WS_URL ?? 'ws://localhost:8765';
+const SAFETY_SETTINGS_KEY = '@milo/safety_settings';
+
+const DEFAULT_SAFETY_SETTINGS: SafetySettings = {
+  requirePinForManualDrive: true,
+  maxDriveSpeed: 70,
+  autoPauseOnSignalLoss: true,
+};
 
 export const AUTHORIZED_USERS: Record<string, string> = {
   'milo-test': 'Milo#2026',
@@ -30,7 +40,7 @@ interface MiloContextType {
   updateSafety: (partial: Partial<SafetySettings>) => void;
   sendAiCommand: (text: string) => void;
   selectWaypoint: (room: string) => void;
-  sendDriveVector: (x: number, y: number, sliderPercent: number) => void;
+  sendDriveVector: (x: number, y: number, sliderPercent?: number) => void;
   triggerSafetyStop: () => void;
   restartRobot: () => void;
   setRobotState: (state: RobotState) => void;
@@ -46,14 +56,89 @@ export const MiloProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [batteryPercent] = useState(85);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const wsRef = useRef<WebSocket | null>(null);
 
-  const [safety, setSafety] = useState<SafetySettings>({
-    requirePinForManualDrive: true,
-    maxDriveSpeed: 70,
-    autoPauseOnSignalLoss: true,
-  });
+  useEffect(() => {
+    const ws = new WebSocket(ROBOT_WS_URL);
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      console.log('[WS] Connected to', ROBOT_WS_URL);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        console.log('[WS <- Robot]', msg);
+        if (msg.type === 'reply' && msg.text) {
+          showToast(msg.text, 'info');
+        }
+      } catch (err) {
+        console.log('[WS] Bad JSON from robot:', event.data);
+      }
+    };
+
+    ws.onerror = (err) => {
+      console.log('[WS] Error:', err);
+    };
+
+    ws.onclose = () => {
+      console.log('[WS] Disconnected');
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, []);
+
+
+  const [safety, setSafety] = useState<SafetySettings>(DEFAULT_SAFETY_SETTINGS);
+  const safetyRef = useRef<SafetySettings>(DEFAULT_SAFETY_SETTINGS);
+  const userUpdatedSafetyRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(SAFETY_SETTINGS_KEY);
+        if (cancelled || !raw) return;
+
+        const parsed = JSON.parse(raw) as Partial<SafetySettings>;
+        const restored: Partial<SafetySettings> = {};
+
+        if (typeof parsed.requirePinForManualDrive === 'boolean') {
+          restored.requirePinForManualDrive = parsed.requirePinForManualDrive;
+        }
+        if (
+          typeof parsed.maxDriveSpeed === 'number' &&
+          Number.isFinite(parsed.maxDriveSpeed) &&
+          parsed.maxDriveSpeed >= 10 &&
+          parsed.maxDriveSpeed <= 100
+        ) {
+          restored.maxDriveSpeed = Math.round(parsed.maxDriveSpeed);
+        }
+        if (typeof parsed.autoPauseOnSignalLoss === 'boolean') {
+          restored.autoPauseOnSignalLoss = parsed.autoPauseOnSignalLoss;
+        }
+
+        if (Object.keys(restored).length > 0 && !userUpdatedSafetyRef.current) {
+          const next: SafetySettings = { ...DEFAULT_SAFETY_SETTINGS, ...restored };
+          safetyRef.current = next;
+          setSafety(next);
+        }
+      } catch (err) {
+        console.warn('[Storage] Failed to load safety settings:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const isStopped = robotState === 'Safety Stopped';
+  const isStoppedRef = useRef(isStopped);
+  isStoppedRef.current = isStopped;
 
   const showToast = (text: string, type: 'error' | 'info' | 'success' = 'error') => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -117,30 +202,51 @@ export const MiloProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updateSafety = (partial: Partial<SafetySettings>) => {
-    setSafety((prev) => ({ ...prev, ...partial }));
+    userUpdatedSafetyRef.current = true;
+    const next: SafetySettings = { ...safetyRef.current, ...partial };
+    safetyRef.current = next;
+    setSafety(next);
+    AsyncStorage.setItem(SAFETY_SETTINGS_KEY, JSON.stringify(next)).catch((err) => {
+      console.warn('[Storage] Failed to save safety settings:', err);
+    });
   };
 
   const sendAiCommand = (text: string) => {
-    console.log('[WS -> AI Node] Command:', { type: 'ai_command', payload: text });
+    if (isStoppedRef.current) {
+      console.warn('[WS -> AI Node] Command blocked: Safety Stop active');
+      showToast('Safety Stop is active. Restart MILO before sending commands.', 'error');
+      return;
+    }
+    console.log('[WS -> AI Node] Command:', { type: 'text', text });
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'text', text}));
+    } else {
+      showToast('Robot WebSocket is not connected yet.', 'error');
+    }
     setRobotState('Navigating');
   };
 
   const selectWaypoint = (room: string) => {
+    if (isStoppedRef.current) {
+      console.warn('[WS -> ROS 2] Waypoint blocked: Safety Stop active');
+      showToast('Safety Stop is active. Restart MILO before selecting a waypoint.', 'error');
+      return;
+    }
     console.log('[WS -> ROS 2] Waypoint:', { type: 'nav_waypoint', room });
     setRobotState('Navigating');
   };
 
-  const sendDriveVector = (x: number, y: number, sliderPercent: number) => {
-    if (robotState === 'Safety Stopped') {
+  const sendDriveVector = (x: number, y: number, sliderPercent = 0) => {
+    if (isStoppedRef.current) {
       console.warn('[WS -> ROS 2] Drive blocked: Safety Stop active');
       return;
     }
     // Scale 0-100% slider against master maxDriveSpeed setting
-    const effectiveSpeed = Math.round((sliderPercent / 100) * safety.maxDriveSpeed);
+    const effectiveSpeed = Math.round((sliderPercent / 100) * safetyRef.current.maxDriveSpeed);
     console.log('[WS -> ROS 2] Twist:', {
       type: 'cmd_vel',
       effective_speed: effectiveSpeed,
-      max_speed: safety.maxDriveSpeed,
+      max_speed: safetyRef.current.maxDriveSpeed,
       linear_x: Number((y * (effectiveSpeed / 100)).toFixed(2)),
       angular_z: Number((-x * (effectiveSpeed / 100)).toFixed(2)),
     });
