@@ -14,15 +14,34 @@ Visualization Manager:
   Enabled: true
   Name: root
   Global Options:
-    Fixed Frame: base_link
+    Fixed Frame: map
     Background Color: 12; 22; 36
     Frame Rate: 30
   Displays:
+    - Class: rviz_default_plugins/Map
+      Name: SLAM map
+      Enabled: true
+      Value: true
+      Alpha: 0.75
+      Topic:
+        Value: /map
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+        Depth: 1
+    - Class: rviz_default_plugins/Path
+      Name: Nav2 plan
+      Enabled: true
+      Value: true
+      Topic:
+        Value: /plan
+      Color: 255; 160; 40
+      Line Style: Billboards
+      Line Width: 0.035
     - Class: rviz_default_plugins/Grid
       Name: Grid (1 m)
       Enabled: true
       Value: true
-      Reference Frame: base_link
+      Reference Frame: <Fixed Frame>
       Cell Size: 1
       Plane Cell Count: 16
       Plane: XY
@@ -68,16 +87,25 @@ Visualization Manager:
     - Class: rviz_default_plugins/Select
     - Class: rviz_default_plugins/FocusCamera
     - Class: rviz_default_plugins/Measure
+    - Class: rviz_default_plugins/SetGoal
+      Topic: /goal_pose
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
       Name: Current View
-      Target Frame: base_link
+      Target Frame: map
       Distance: 10.8
       Pitch: 1.38
       Yaw: 3.141593
       Focal Point: {X: 0, Y: 0, Z: 0.1}
     Saved:
+      - Class: rviz_default_plugins/Orbit
+        Name: Mapping
+        Target Frame: map
+        Distance: 12
+        Pitch: 1.55
+        Yaw: 3.141593
+        Focal Point: {X: 0, Y: 0, Z: 0}
       - Class: rviz_default_plugins/Orbit
         Name: Driving
         Target Frame: base_link

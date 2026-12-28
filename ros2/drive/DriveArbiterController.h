@@ -19,6 +19,8 @@ private:
     DriveCycle& cycle_;
     rclcpp::Clock wallClock_{RCL_SYSTEM_TIME};
     rclcpp::Subscription<Twist>::SharedPtr manual_;
+    rclcpp::Subscription<Twist>::SharedPtr idle_;
+    void receive(const Twist& msg, bool idle);
 };
 
 } // namespace milo

@@ -152,7 +152,8 @@ Closing the viewer stops the drive process. Release all keys before restarting.
    for a pivot). Keyboard input stays
    inside Milo. Isaac has no driving key bindings in this mode.
 2. [Ros2Bridge](ros2/Ros2Bridge.cpp) forwards the requested forward and
-   turning speeds to `/drive/manual` as a stamped twist. The timestamp
+   turning speeds to `/drive/manual` as a stamped twist. Idle heartbeats
+   go to `/drive/idle` so they cannot cancel navigation. The timestamp
    preserves the age of the input across the two WSL processes.
 3. [MiloRos](ros2/Main.cpp) hosts the static broadcaster, [IsaacDrive](ros2/drive/IsaacDrive.cpp)
    and the standard ROS 2 [Controller Manager](ros2/drive/DriveSetup.cpp) in one process.
@@ -163,8 +164,8 @@ Closing the viewer stops the drive process. Release all keys before restarting.
    drives one manager read, update and write cycle using simulation time.
 4. [IsaacWheelSystem](ros2/drive/IsaacWheelSystem.cpp) exchanges wheel positions and
    target velocities with the manager. IsaacDrive converts wheel targets from rad/s to degrees/s and echoes
-   the encoder session and sequence. The command timestamp in nanoseconds
-   orders inputs. Zero means watchdog stop. [SimulatedWheels](simulation/SimulatedWheels.py)
+   the encoder session and sequence. The controller output timestamp in nanoseconds
+   orders both sources. Zero means watchdog stop. [SimulatedWheels](simulation/SimulatedWheels.py)
    rejects stale replies after 250 ms and requires neutral before motion
    after a timeout, pause or reset.
 5. The controller estimates pose from measured wheel positions relative
@@ -201,7 +202,7 @@ them. Both sensor frames use +X forward, +Y left and +Z up.
 
 Each scan samples one pose. Beam 0 points backward at −π radians, beam 180
 points forward and beam 270 points left. The scanner uses ideal distances
-without noise or rolling scan distortion. Building a persistent map is a later step.
+without noise or rolling scan distortion. SLAM Toolbox accumulates scans into a map.
 
 [WslDriveRelay](simulation/WslDriveRelay.py) relays one space-separated ASCII datagram
 per sample to the same localhost port in WSL. The receivers validate packets
@@ -232,6 +233,7 @@ and GoogleTest. Both use local discovery in the same Ubuntu WSL instance.
 | `lidar/scan` | `/scan` | sensor_msgs/msg/LaserScan | lidar_link |
 | `imu/data` | `/imu/data` | sensor_msgs/msg/Imu | imu_link |
 | ROS 2 differential drive | `/wheel/odometry` | nav_msgs/msg/Odometry | odom → base_link at the rear axle |
+| Planar EKF | `/odometry/filtered` | nav_msgs/msg/Odometry | odom → base_link and dynamic TF |
 | Isaac wheel interface | `/clock` | rosgraph_msgs/msg/Clock | Simulation seconds |
 
 Build from the repository root in Ubuntu 24.04 with the ROS 2 Jazzy apt
@@ -240,7 +242,8 @@ If you previously configured `ros2` as a standalone project, move the old
 `build/ros2` directory aside first. Keep `build/simulation` for the launcher.
 
 ```bash
-sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller}
+sudo apt install ros-jazzy-{ament-cmake,rclcpp,sensor-msgs,nav-msgs,rosgraph-msgs,rmw-fastrtps-cpp,ros2topic,ros2node,tf2-ros,ros2launch,launch-ros,controller-manager,diff-drive-controller,robot-localization,std-srvs,slam-toolbox,nav2-lifecycle-manager,nav2-map-server}
+sudo apt install ros-jazzy-nav2-{msgs,planner,controller,bt-navigator,behaviors,navfn-planner,regulated-pure-pursuit-controller} ros-jazzy-rclcpp-action
 source /opt/ros/jazzy/setup.bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_ROS2=ON
 cmake --build build -j4
@@ -277,7 +280,26 @@ measured front range in metres. The test checks advancing timestamps,
 frame IDs, scan dimensions, front distance, gravity, gyro, odometry and clock.
 Scan and IMU subscribers use sensor-data QoS. Each scan represents one
 instant with a nominal 0.1 s period. Restarting Milo resets the wheel
-odometry origin. Dynamic TF, calibrated covariances, fusion and SLAM remain pending.
+odometry origin.
+
+#### Local motion estimate
+
+[RosRuntime](ros2/RosRuntime.cpp) hosts the Jazzy `robot_localization` EKF
+inside MiloRos. Driving starts the simulation clock. Once it advances,
+`milo_ekf` fuses wheel forward speed, the zero lateral speed constraint,
+wheel yaw rate and IMU yaw rate in 2D. It skips encoder-derived pose,
+simulated orientation and acceleration. The filter targets 30 Hz in simulation
+time and starts fresh on a new encoder session. SDL still shows raw wheel odometry.
+
+Initial standard deviations are 0.02 m/s for both planar wheel speeds,
+0.05 rad/s for wheel yaw rate and 0.02 rad/s for gyro rates. These are
+simulation tuning assumptions. Compare with Isaac ground truth before
+relying on the relative weights, particularly during slip.
+
+Run `./build/ros2/MiloDrivePipelineTest` in WSL without Isaac to exercise
+synthetic wheel and IMU feedback. During an Isaac run, inspect the estimate
+with `ros2 topic echo /odometry/filtered --once` or
+`/opt/ros/jazzy/lib/tf2_ros/tf2_echo odom base_link`.
 
 #### Fixed TF2 frames
 
@@ -339,8 +361,46 @@ profile. The GoogleTests expect the default simulation dimensions.
 ```
 
 The fixed tree is available on `/tf_static` without a running simulator.
-Use `base_link` as the fixed frame until an EKF publishes `odom → base_link`.
-SLAM will provide `map → odom`. Do not add static transforms for these links.
+
+#### Live mapping
+
+SLAM Toolbox starts with Milo. It uses `/scan` and the EKF transform to build
+`/map` and publish `map → odom`. Wait for Isaac to play before inspecting the
+map. Restart the environment after a scene reset to start a fresh map.
+Save the occupancy grid from a sourced WSL shell with
+`/opt/ros/jazzy/lib/nav2_map_server/map_saver_cli -f build/MiloMap`.
+
+#### Driving to a destination
+
+Nav2 starts alongside mapping. Its global costmap uses the live map and its
+local costmap uses LiDAR. [Navigation.yaml](ros2/config/Navigation.yaml)
+assumes the default chassis dimensions and rear axle origin. The lifecycle
+manager disables heartbeat timeouts so pausing Isaac does not reset the stack.
+
+Wait for the map and active navigation servers, then use **2D Goal Pose**
+in RViz. Click in known free space, drag to set the final heading and release.
+Milo starts driving along the orange plan. Click the SDL camera window and
+press WASD or an arrow key to take control, or press Space to stop. Releasing
+the key leaves Milo stopped. Select a fresh goal to resume autonomous driving.
+
+[NavigationGoalManager](ros2/drive/NavigationGoalManager.cpp) receives
+`/goal_pose` and checks drive ownership before sending a Nav2 action.
+Only one goal runs at a time. A replacement waits for the previous goal
+to finish canceling. The arbiter blocks stamped `/nav2/cmd_vel` commands
+on manual takeover without waiting for Nav2. Both velocity commands and
+the idle viewer heartbeat expire after 200 ms. Use `/goal_pose` for all
+destinations, since direct Nav2 action clients bypass the ownership request.
+
+With the normal viewer and RoomDrive running at the starting pose, run the
+following in WSL without another navigation goal. The test drives the
+simulated robot toward (1, 0) in the map frame and checks the path, goal
+result and stopped wheel odometry.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+MILO_TEST_ROOM=1 ./build/ros2/NavigationTest
+```
 
 #### RViz2 while driving
 
@@ -358,16 +418,14 @@ C:\isaacsim\isaac-sim.bat --exec (Resolve-Path simulation\RoomDrive.py).Path
 ```
 
 Click the SDL camera window for WASD driving. In RViz2, double-click
-**Driving** or **Sensor mounts** in the Views panel. Driving shows the
-latest scan in cyan on a 1 m grid. The rear axle stays centered because
-the fixed frame is `base_link`. Turning Milo rotates the surroundings
-on screen. Sensor mounts zooms in on the rigid frames. Under **Milo
+**Mapping** for a map-fixed view or **Driving** to follow the rear axle.
+Sensor mounts zooms in on the rigid frames. Under **Milo
 frames**, toggle **Show Names** for labels or expand **Frames** to
 isolate individual axes. The IMU and chassis share an origin.
 
 [Milo.rviz](ros2/config/Milo.rviz) uses best-effort delivery for `/scan` and
 the launch file enables simulation time. RViz2 displays the current
-measurements without accumulating a map. Close SDL to stop the group.
+scan over the accumulated map. Close SDL to stop the group.
 To reopen just RViz2 while the ROS viewer is running, in WSL run
 
 ```bash

@@ -31,6 +31,7 @@ private:
     std::uint64_t sequence_ = 0;
     bool focused_ = false;
     bool braking_ = false;
+    bool brakePressed_ = false;
 };
 
 } // namespace milo

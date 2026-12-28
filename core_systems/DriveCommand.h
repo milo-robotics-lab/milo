@@ -16,6 +16,7 @@ struct DriveCommand {
     double yaw_rad_s;
     // Increasing command sequence within this session. Zero denotes a watchdog stop.
     std::uint64_t input_id = 0;
+    bool idle = false; // Viewer heartbeat, not a request for control.
 };
 
 inline constexpr Topic<DriveCommand> manual_drive{"drive/manual"};
