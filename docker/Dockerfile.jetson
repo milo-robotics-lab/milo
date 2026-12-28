@@ -1,0 +1,18 @@
+# syntax=docker/dockerfile:1
+# Build on Jetson Orin Nano Super with NVIDIA runtime and a compatible host stack.
+# Existing project baseline (verify exact image/host compatibility on Jetson):
+# TensorRT 26.05 / CUDA 13.2.1 / TensorRT 10.16.1.11
+FROM nvcr.io/nvidia/tensorrt:26.05-py3
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake ninja-build pkg-config gdb git ca-certificates \
+    libgtest-dev libspdlog-dev nlohmann-json3-dev libopencv-dev \
+    v4l-utils ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+# Install magic_enum v0.9.8
+RUN git clone --depth 1 --branch v0.9.8 \
+    https://github.com/Neargye/magic_enum.git /tmp/magic_enum \
+    && cp -r /tmp/magic_enum/include/magic_enum /usr/local/include/ \
+    && rm -rf /tmp/magic_enum
+WORKDIR /workspace
+CMD ["/bin/bash"]

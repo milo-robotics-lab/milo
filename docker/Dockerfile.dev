@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+# Cross-platform Linux C++ development for Docker Desktop (Mac/Windows) or Linux.
+FROM ubuntu:22.04 AS core
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake ninja-build pkg-config git gdb ca-certificates curl \
+    libgtest-dev libspdlog-dev nlohmann-json3-dev \
+    python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+# Install magic_enum v0.9.8
+RUN git clone --depth 1 --branch v0.9.8 \
+    https://github.com/Neargye/magic_enum.git /tmp/magic_enum \
+    && cp -r /tmp/magic_enum/include/magic_enum /usr/local/include/ \
+    && rm -rf /tmp/magic_enum
+WORKDIR /workspace
+CMD ["/bin/bash"]
+
+# Camera / Vision development (OpenCV only)
+FROM core AS vision
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libopencv-dev v4l-utils ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+CMD ["/bin/bash"]
