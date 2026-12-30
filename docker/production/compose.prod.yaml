@@ -1,0 +1,35 @@
+# Production template: provide real images and commands before starting.
+name: ${COMPOSE_PROJECT_NAME:-milo-prod}
+
+x-logging: &docker-logging
+  driver: local
+  options:
+    max-size: "${MILO_LOG_MAX_SIZE:-20m}"
+    max-file: "${MILO_LOG_MAX_FILE:-5}"
+
+services:
+  milo-control:
+    image: ${MILO_CONTROL_IMAGE:?Set MILO_CONTROL_IMAGE}
+    command: ["/bin/sh", "-lc", "exec ${MILO_CONTROL_COMMAND:?Set MILO_CONTROL_COMMAND}"]
+    restart: on-failure:3
+    stop_grace_period: ${MILO_STOP_GRACE:-20}s
+    logging: *docker-logging
+    # Configure Teensy/serial device mappings only when paths are known.
+
+  milo-vision:
+    image: ${MILO_VISION_IMAGE:?Set MILO_VISION_IMAGE}
+    command: ["/bin/sh", "-lc", "exec ${MILO_VISION_COMMAND:?Set MILO_VISION_COMMAND}"]
+    restart: on-failure:3
+    stop_grace_period: ${MILO_STOP_GRACE:-20}s
+    logging: *docker-logging
+    # Set Jetson NVIDIA runtime/device access for your deployed host.
+
+  milo-intelligence:
+    image: ${MILO_INTELLIGENCE_IMAGE:?Set MILO_INTELLIGENCE_IMAGE}
+    command: ["/bin/sh", "-lc", "exec ${MILO_INTELLIGENCE_COMMAND:?Set MILO_INTELLIGENCE_COMMAND}"]
+    restart: on-failure:3
+    stop_grace_period: ${MILO_STOP_GRACE:-20}s
+    logging: *docker-logging
+
+# Application traffic uses Compose's internal network.
+# Logs are not written to a shared container-mounted file.

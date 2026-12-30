@@ -1,0 +1,43 @@
+name: ${COMPOSE_PROJECT_NAME:-milo-dev}
+
+x-log: &log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  milo-core:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.dev
+      target: core
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: ["/bin/sh", "-lc", "exec ${MILO_CORE_COMMAND:?Set MILO_CORE_COMMAND in docker/dev/.env}"]
+    logging: *log
+
+  milo-vision:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.dev
+      target: vision
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: ["/bin/sh", "-lc", "exec ${MILO_VISION_COMMAND:?Set MILO_VISION_COMMAND in docker/dev/.env}"]
+    logging: *log
+
+  milo-python:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.dev
+      target: core
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    environment:
+      PYTHONPATH: /workspace
+    command: ["/bin/sh", "-lc", "exec ${MILO_PYTHON_COMMAND:?Set MILO_PYTHON_COMMAND in docker/dev/.env}"]
+    logging: *log
