@@ -20,7 +20,7 @@ case "$MODE" in
   *) echo "Usage: $0 {dev|production} {start|stop|restart|recover|shell|status|logs|config|down} [service]" >&2; exit 2 ;;
 esac
 
-ENV_FILE="$DIR/.env"
+ENV_FILE="$DIR/config.env"
 [[ -f "$ENV_FILE" ]] || { echo "Missing $ENV_FILE" >&2; exit 1; }
 DC=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE")
 PIDFILE="$DIR/.monitor.pid"
@@ -60,7 +60,11 @@ case "$ACTION" in
   start)
     "${COLLECT_CMD[@]}" --reason recovery
     start_monitor
-    "${DC[@]}" up -d "$BUILD_FLAG"
+
+    if ! "${DC[@]}" up -d "$BUILD_FLAG"; then
+        stop_monitor
+        exit 1
+    fi
     ;;
   stop)
     "${DC[@]}" stop
