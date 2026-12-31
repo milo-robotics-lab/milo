@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Snapshot retained Docker Compose logs into one sorted file (host-side)."""
+"""Create one atomic log snapshot per MILO start session; keep latest as milo.log.
+
+Docker retains per-container output.  Each session uses a persisted start timestamp
+and ID, so repeated collections update the SAME run rather than merging log lines.
+"""
 import argparse
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -9,78 +14,118 @@ import re
 import subprocess
 import sys
 import tempfile
-import uuid
 
-STAMP = re.compile(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))\s(.*)$')
+STAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))\s(.*)$")
 
 
-def run_compose(compose, env_file, *args):
-    cmd = ['docker', 'compose']
+def docker(*args):
+    return subprocess.run(["docker", *map(str, args)], check=True,
+                          capture_output=True, text=True)
+
+
+def compose_config(compose, env_file):
+    cmd = ["compose"]
     if env_file:
-        cmd += ['--env-file', str(env_file)]
-    cmd += ['-f', str(compose), *args]
-    return subprocess.run(cmd, capture_output=True, text=True)
+        cmd.extend(["--env-file", str(env_file)])
+    cmd.extend(["-f", str(compose), "config", "--format", "json"])
+    return json.loads(docker(*cmd).stdout)
 
 
-def time_key(stamp):
-    main, frac, tz = re.match(r'^(.{19})(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$', stamp).groups()
-    instant = datetime.fromisoformat(main + (tz if tz != 'Z' else '+00:00'))
-    return (instant.astimezone(timezone.utc), (frac or '').ljust(9, '0')[:9])
+def application_containers(project, services):
+    ids = docker("ps", "-aq", "--filter", f"label=com.docker.compose.project={project}").stdout.splitlines()
+    if not ids:
+        return []
+    inspected = json.loads(docker("inspect", *ids).stdout)
+    return sorted(
+        (c for c in inspected if
+         (c.get("Config", {}).get("Labels") or {}).get("com.docker.compose.service") in services),
+        key=lambda c: (c["Created"], c["Id"]),
+    )
+
+
+def timestamp_key(stamp):
+    match = re.fullmatch(r"(.{19})(?:\.(\d+))?(Z|[+-]\d\d:\d\d)", stamp)
+    if not match:
+        raise ValueError(f"Invalid Docker timestamp: {stamp}")
+    instant = datetime.fromisoformat(match[1] + ("+00:00" if match[3] == "Z" else match[3]))
+    return instant.astimezone(timezone.utc), (match[2] or "").ljust(9, "0")[:9]
+
+
+def atomic_write(path, content):
+    fd, temp_name = tempfile.mkstemp(prefix=".milo-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp_name, path)
+    finally:
+        if os.path.exists(temp_name):
+            os.unlink(temp_name)
+
+
+def collect(args):
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    session_file = args.output.parent / ".session.json"
+    lock_path = args.output.parent / ".collect.lock"
+    with lock_path.open("a+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not session_file.is_file():
+            print("No session yet; nothing to collect", flush=True)
+            return 0
+        session = json.loads(session_file.read_text(encoding="utf-8"))
+        session_id = session["id"]
+        since = session["started_at"]
+        # A filename derived from the recorded session, not from collection time.
+        archive = args.output.parent / f"milo_{session['file_tag']}_{session_id}.log"
+        config = compose_config(args.compose, args.env_file)
+        services = set(config["services"]) - {"milo-monitor"}
+        containers = application_containers(config["name"], services)
+        if args.require_stopped:
+            present = {(c["Config"].get("Labels") or {}).get("com.docker.compose.service")
+                       for c in containers}
+            if present != services or any(c["State"]["Status"] != "exited" for c in containers):
+                print("Not all application services are exited; skip", flush=True)
+                return 0
+
+        records = []
+        for c in containers:
+            service = c["Config"]["Labels"]["com.docker.compose.service"]
+            result = docker("logs", "--timestamps", "--since", since, c["Id"])
+            for stream in (result.stdout, result.stderr):
+                for index, line in enumerate(stream.splitlines()):
+                    match = STAMP.match(line)
+                    if not match:
+                        if line.strip():
+                            raise ValueError(f"Unexpected docker log for {service}: {line[:120]}")
+                        continue
+                    stamp, message = match.groups()
+                    records.append((timestamp_key(stamp), service, c["Id"], index, stamp, message))
+        records.sort(key=lambda r: (r[0], r[1], r[2], r[3]))
+        payload = "".join(f"[{stamp}] [{service}] {message}\n"
+                          for _, service, _, _, stamp, message in records)
+        # No merge/Counter: all retained lines since the session start form one snapshot.
+        # Re-running replaces the same archive + latest with the refreshed snapshot.
+        atomic_write(archive, payload)
+        atomic_write(args.output, payload)
+        print(f"Session {session_id}: {len(records)} lines ({args.reason}) -> {archive.name}", flush=True)
+        return 0
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--compose', type=Path, required=True)
-    ap.add_argument('--env-file', type=Path)
-    ap.add_argument('--output', type=Path, required=True)
-    ap.add_argument('--reason', default='manual')
-    args = ap.parse_args()
-    services_result = run_compose(args.compose, args.env_file, 'config', '--services')
-    if services_result.returncode:
-        print(services_result.stderr, file=sys.stderr)
-        return 1
-    services = services_result.stdout.split()
-    records = []
-    for service in services:
-        result = run_compose(args.compose, args.env_file, 'logs', '--timestamps', '--no-color', '--no-log-prefix', service)
-        if result.returncode:
-            print(f'{service}: {result.stderr}', file=sys.stderr)
-            return 1
-        for line in result.stdout.splitlines():
-            match = STAMP.match(line)
-            if match:
-                stamp, msg = match.groups()
-                records.append([time_key(stamp), stamp, service, msg])
-            elif records and records[-1][2] == service:
-                records[-1][3] += '\n' + line
-            elif line.strip():
-                print(f'Unrecognized log line from {service}: {line[:100]}', file=sys.stderr)
-                return 1
-    if not records:
-        print('No existing Docker logs; retaining previous archive')
-        return 0
-    records.sort(key=lambda r: (r[0], r[2]))
-    payload = ''.join(f'[{stamp}] [{service}] {message}\n' for _, stamp, service, message in records)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    # Keep a separate archive before a later container recreation replaces source logs.
-    if args.reason in ('recovery', 'shutdown'):
-        archived = args.output.with_name(
-            f'milo-{datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")}-{args.reason}-{uuid.uuid4().hex[:8]}.log'
-        )
-        archived.write_text(payload, encoding='utf-8')
-    fd, tmp = tempfile.mkstemp(prefix='.milo-', dir=args.output.parent)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compose", required=True, type=Path)
+    parser.add_argument("--env-file", type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--reason", default="manual")
+    parser.add_argument("--require-stopped", action="store_true")
+    args = parser.parse_args()
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp, args.output)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-    print(f'Collected {len(records)} records to {args.output} ({args.reason})')
-    return 0
+        return collect(args)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        print(f"Log collection failed: {exc}", file=sys.stderr, flush=True)
+        return 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())
