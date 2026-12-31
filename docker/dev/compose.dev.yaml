@@ -7,6 +7,30 @@ x-log: &log
     max-file: "3"
 
 services:
+  milo-monitor:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.monitor
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace:ro
+      - ../../logs/${MILO_ENV}:/workspace/logs/${MILO_ENV}
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      - python3
+      - /workspace/docker/logging/monitor_logs.py
+      - --compose
+      - /workspace/docker/dev/compose.dev.yaml
+      - --env-file
+      - /workspace/docker/dev/config.env
+      - --output
+      - /workspace/logs/dev/milo.log
+      - --ready-file
+      - /tmp/milo-monitor.ready
+    restart: on-failure:3
+    stop_grace_period: ${MILO_STOP_GRACE:-20}s
+    logging: *log
+    
   milo-core:
     build:
       context: ../..
@@ -17,6 +41,7 @@ services:
       - ../..:/workspace
     command: ["/bin/sh", "-lc", "exec ${MILO_CORE_COMMAND:?Set MILO_CORE_COMMAND in docker/dev/.env}"]
     logging: *log
+    restart: on-failure:3
 
   milo-vision:
     build:
@@ -28,8 +53,9 @@ services:
       - ../..:/workspace
     command: ["/bin/sh", "-lc", "exec ${MILO_VISION_COMMAND:?Set MILO_VISION_COMMAND in docker/dev/.env}"]
     logging: *log
+    restart: on-failure:3
 
-  milo-python:
+  milo-intelligence:
     build:
       context: ../..
       dockerfile: docker/Dockerfile.dev
@@ -39,5 +65,6 @@ services:
       - ../..:/workspace
     environment:
       PYTHONPATH: /workspace
-    command: ["/bin/sh", "-lc", "exec ${MILO_PYTHON_COMMAND:?Set MILO_PYTHON_COMMAND in docker/dev/.env}"]
+    command: ["/bin/sh", "-lc", "exec ${MILO_INTELLIGENCE_COMMAND:?Set MILO_INTELLIGENCE_COMMAND}"]
     logging: *log
+    restart: on-failure:3

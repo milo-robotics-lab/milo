@@ -1,19 +1,44 @@
 # Production template: provide real images and commands before starting.
 name: ${COMPOSE_PROJECT_NAME:-milo-prod}
 
-x-logging: &docker-logging
+x-logging: &log
   driver: local
   options:
     max-size: "${MILO_LOG_MAX_SIZE:-20m}"
     max-file: "${MILO_LOG_MAX_FILE:-5}"
 
 services:
-  milo-control:
-    image: ${MILO_CONTROL_IMAGE:?Set MILO_CONTROL_IMAGE}
-    command: ["/bin/sh", "-lc", "exec ${MILO_CONTROL_COMMAND:?Set MILO_CONTROL_COMMAND}"]
+  milo-monitor:
+    image: milo-monitor:latest
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.monitor
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace:ro
+      - ../../logs/${MILO_ENV}:/workspace/logs/${MILO_ENV}
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      - python3
+      - /workspace/docker/logging/monitor_logs.py
+      - --compose
+      - /workspace/docker/production/compose.dev.yaml
+      - --env-file
+      - /workspace/docker/production/config.env
+      - --output
+      - /workspace/logs/production/milo.log
+      - --ready-file
+      - /tmp/milo-monitor.ready
     restart: on-failure:3
     stop_grace_period: ${MILO_STOP_GRACE:-20}s
-    logging: *docker-logging
+    logging: *log
+    
+  milo-core:
+    image: ${MILO_CORE_IMAGE:?Set MILO_CORE_IMAGE}
+    command: ["/bin/sh", "-lc", "exec ${MILO_CORE_COMMAND:?Set MILO_CORE_COMMAND}"]
+    restart: on-failure:3
+    stop_grace_period: ${MILO_STOP_GRACE:-20}s
+    logging: *log
     # Configure Teensy/serial device mappings only when paths are known.
 
   milo-vision:
@@ -21,7 +46,7 @@ services:
     command: ["/bin/sh", "-lc", "exec ${MILO_VISION_COMMAND:?Set MILO_VISION_COMMAND}"]
     restart: on-failure:3
     stop_grace_period: ${MILO_STOP_GRACE:-20}s
-    logging: *docker-logging
+    logging: *log
     # Set Jetson NVIDIA runtime/device access for your deployed host.
 
   milo-intelligence:
@@ -29,7 +54,7 @@ services:
     command: ["/bin/sh", "-lc", "exec ${MILO_INTELLIGENCE_COMMAND:?Set MILO_INTELLIGENCE_COMMAND}"]
     restart: on-failure:3
     stop_grace_period: ${MILO_STOP_GRACE:-20}s
-    logging: *docker-logging
+    logging: *log
 
 # Application traffic uses Compose's internal network.
 # Logs are not written to a shared container-mounted file.

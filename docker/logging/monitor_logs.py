@@ -35,13 +35,28 @@ def main():
     if args.env_file:
         dc += ['--env-file', str(args.env_file)]
     dc += ['-f', str(args.compose)]
-    result = subprocess.run(dc + ['config', '--format', 'json'], capture_output=True, text=True)
-    if result.returncode:
-        print(result.stderr, file=sys.stderr)
-        return 1
+    result = subprocess.run(
+        dc + ['config', '--format', 'json'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     config = json.loads(result.stdout)
     project = config['name']
-    services = set(config['services'])
+    services = set(config['services']) - {'milo-monitor'}
+    
+    cmd = [
+        sys.executable, str(COLLECT),
+        '--compose', str(args.compose),
+        '--output', str(args.output),
+        '--reason', 'recovery',
+    ]
+
+    if args.env_file:
+        cmd += ['--env-file', str(args.env_file)]
+
+    subprocess.run(cmd, check=True)
+
     since = int(time.time()) - 10
     seen = set()
     args.ready_file.parent.mkdir(parents=True, exist_ok=True)
