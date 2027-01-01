@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+
+# Keys and tokens never belong in this public repository.
+.env
+.env.*
+secrets/
