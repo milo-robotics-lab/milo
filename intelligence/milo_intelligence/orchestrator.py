@@ -9,7 +9,6 @@ at listen_once(), which ends by calling handle_text().
 from __future__ import annotations
 
 import enum
-import logging
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -25,6 +24,12 @@ from .events import (
     ToolResultsMessage,
     UserMessage,
 )
+from .intelligence_log import (
+    IntelligenceError,
+    IntelligenceInfo,
+    LoggerManager,
+    SafeReporter,
+)
 from .interfaces import (
     AudioSink,
     AudioSource,
@@ -39,8 +44,6 @@ from .safety import is_stop_command
 from .sentences import SentenceSplitter
 from .speech import SpeechQueue
 from .tools import STOP_TOOL, ToolRegistry
-
-log = logging.getLogger("milo.intelligence")
 
 
 class State(enum.Enum):
@@ -74,7 +77,9 @@ class Orchestrator:
         max_history_turns: int = 10,
         on_state: Callable[[State], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        logger: LoggerManager | None = None,
     ) -> None:
+        self._reporter = SafeReporter(logger)
         self._model = model
         self._tools = tools
         self._tts = tts
@@ -95,7 +100,7 @@ class Orchestrator:
         trace = trace or TurnTrace(self._clock)
         trace.mark("start")
         result = TurnResult(heard=text, trace=trace)
-        speech = SpeechQueue(self._tts, self._sink, trace)
+        speech = SpeechQueue(self._tts, self._sink, trace, self._reporter)
         try:
             if is_stop_command(text):
                 await self._stop_reflex(result, speech)
@@ -109,7 +114,10 @@ class Orchestrator:
             trace.mark("done")
             self._set_state(State.IDLE)
             self._trim_history()
-        log.info("turn %s response_ms=%s", trace.summary(), trace.response_ms())
+        self._reporter.report(
+            IntelligenceInfo.TurnCompleted,
+            f"response_ms={trace.response_ms()} stages={trace.summary()}",
+        )
         return result
 
     async def _stop_reflex(self, result: TurnResult, speech: SpeechQueue) -> None:
@@ -140,7 +148,7 @@ class Orchestrator:
                     elif isinstance(event, ToolCallRequested):
                         calls.append(event.call)
             except Exception as err:
-                log.exception("Model request failed")
+                self._reporter.report(IntelligenceError.ModelRequestFailed, error=err)
                 result.error = f"model: {err}"
                 speech.say(prompts.REPLY_MODEL_FAILED)
                 self.history.append(AssistantMessage(prompts.REPLY_MODEL_FAILED))

@@ -8,16 +8,17 @@ MILO start talking before the full reply exists.
 from __future__ import annotations
 
 import asyncio
-import logging
 
+from .intelligence_log import IntelligenceError, SafeReporter
 from .interfaces import AudioSink, TextToSpeech
 from .latency import TurnTrace
 
-log = logging.getLogger("milo.intelligence.speech")
-
 
 class SpeechQueue:
-    def __init__(self, tts: TextToSpeech, sink: AudioSink, trace: TurnTrace) -> None:
+    def __init__(
+        self, tts: TextToSpeech, sink: AudioSink, trace: TurnTrace, reporter: SafeReporter
+    ) -> None:
+        self._reporter = reporter
         self._tts = tts
         self._sink = sink
         self._trace = trace
@@ -54,5 +55,5 @@ class SpeechQueue:
                 self._trace.mark("first_audio")
                 await self._sink.play(audio)
                 self.spoken.append(sentence)
-            except Exception:  # one bad sentence must not silence the rest
-                log.exception("Could not speak: %r", sentence)
+            except Exception as err:  # one bad sentence must not silence the rest
+                self._reporter.report(IntelligenceError.SpeechFailed, repr(sentence), err)

@@ -9,7 +9,7 @@ from milo_intelligence.fakes import FakeTextToSpeech, RecordingSink, ScriptedMod
 from milo_intelligence.tools import RobotGoal, StubRobotLink, Tool, ToolRegistry, register_motion_tools
 from milo_intelligence.tools import registry as registry_module
 
-LOGGER = "milo.intelligence.tools"
+LOGGER = "milo.intelligence"
 
 
 class RobotLinkFake(StubRobotLink):

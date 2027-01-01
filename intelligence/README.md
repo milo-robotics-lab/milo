@@ -48,11 +48,11 @@ expected behavior.
 
 ## Run the tests
 
-Python 3.10 or newer, nothing to install.
+Python 3.10 or newer, nothing to install. Run from the repository root, because
+logging comes from the shared `common/` folder.
 
 ```sh
-cd intelligence
-python3 -m unittest discover -s tests -t .
+python3 -m unittest discover -s intelligence/tests -t intelligence
 ```
 
 ## Layout
@@ -69,6 +69,7 @@ python3 -m unittest discover -s tests -t .
 | `milo_intelligence/speech.py` | Speaks sentences in order while the model is still answering |
 | `milo_intelligence/sentences.py` | Cuts a streaming reply into sentences |
 | `milo_intelligence/latency.py` | Per-turn timestamps for every stage |
+| `milo_intelligence/intelligence_log.py` | Log codes for the shared Python `LoggerManager` |
 | `milo_intelligence/prompts.py` | MILO's system prompt and fixed replies |
 | `milo_intelligence/fakes.py` | Stand-ins for every stage |
 
@@ -88,6 +89,17 @@ model, an object schema for its arguments, an async handler, and a kind:
 `read` (looks something up), `home` (changes a smart-home device) or `motion`
 (moves the robot). Undeclared arguments are rejected, so the schema is the
 complete list of what the model may send.
+
+## Logging
+
+Everything goes through the shared `LoggerManager` in `common/logging/python`,
+under the name `intelligence`. Codes are in `intelligence_log.py`, grouped by
+severity. The process that starts MILO makes the manager, registers the codes
+and passes it in as `logger`; the example is at the top of that file.
+
+To log something new, add a code and its message there, then call
+`self._reporter.report(...)`. It never raises, because some messages are written
+just before the robot is told to stop.
 
 ## Latency
 

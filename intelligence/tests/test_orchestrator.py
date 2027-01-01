@@ -227,7 +227,7 @@ class OrchestratorTest(unittest.IsolatedAsyncioTestCase):
             return await original(sentence)
 
         self.tts.synthesize = flaky
-        with self.assertLogs("milo.intelligence.speech", level="ERROR"):
+        with self.assertLogs("milo.intelligence", level="ERROR"):
             result = await milo.handle_text("count")
         self.assertEqual(result.spoken, ["One.", "Three."])
 

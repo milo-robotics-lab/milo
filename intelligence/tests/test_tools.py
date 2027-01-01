@@ -83,7 +83,7 @@ class RegistryTest(unittest.IsolatedAsyncioTestCase):
             raise RuntimeError("wire fell out")
 
         self.registry.register(Tool("broken_tool", "Breaks.", {"type": "object"}, broken))
-        with self.assertLogs("milo.intelligence.tools", level="ERROR"):
+        with self.assertLogs("milo.intelligence", level="ERROR"):
             result = await self.registry.execute(ToolCall("1", "broken_tool", {}))
         self.assertFalse(result.ok)
         self.assertIn("wire fell out", result.data["error"])

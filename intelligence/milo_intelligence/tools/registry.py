@@ -24,15 +24,20 @@ the same rules itself; see RobotLink in motion.py.
 from __future__ import annotations
 
 import asyncio
-import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from ..events import ToolCall, ToolResult
+from ..intelligence_log import (
+    IntelligenceCritical,
+    IntelligenceError,
+    IntelligenceInfo,
+    IntelligenceWarning,
+    LoggerManager,
+    SafeReporter,
+)
 from .validation import validate
-
-log = logging.getLogger("milo.intelligence.tools")
 
 # read:   looks something up, changes nothing
 # home:   changes a smart-home device through Home Assistant
@@ -62,7 +67,8 @@ class Tool:
 
 
 class ToolRegistry:
-    def __init__(self) -> None:
+    def __init__(self, logger: LoggerManager | None = None) -> None:
+        self._reporter = SafeReporter(logger)
         self._tools: dict[str, Tool] = {}
         self._emergency: str | None = None
         self._moving: set[asyncio.Future[Any]] = set()  # motion calls in progress
@@ -116,6 +122,7 @@ class ToolRegistry:
         either way until a person releases it.
         """
         self._emergency = reason
+        self._reporter.report(IntelligenceCritical.EmergencyStopActivated, reason)
         stops = {t.safe_stop for t in self._tools.values() if t.safe_stop is not None}
         confirmed = [(await self._halt(stop))[0] for stop in stops]
         return all(confirmed)
@@ -123,6 +130,8 @@ class ToolRegistry:
     def release_emergency_stop(self) -> None:
         """For a person to use, such as "Restart MILO" in the app. Never
         register this as a tool: the model must not be able to release it."""
+        if self._emergency is not None:
+            self._reporter.report(IntelligenceInfo.EmergencyStopReleased, f"was: {self._emergency}")
         self._emergency = None
 
     # -- Running a call ------------------------------------------------------ #
@@ -150,6 +159,7 @@ class ToolRegistry:
 
         moves = tool.kind == "motion"
         if moves and self._emergency is not None:
+            self._reporter.report(IntelligenceWarning.MotionRefused, call.name)
             return failed(
                 f"Emergency Stop is active: {self._emergency} MILO will not move until a "
                 "person releases it. You cannot release it.",
@@ -176,14 +186,19 @@ class ToolRegistry:
         if not task.done():
             _abandon(task)
             problem = f"'{call.name}' did not finish within {tool.timeout_s:g} seconds."
+            self._reporter.report(
+                IntelligenceWarning.ToolTimedOut, f"{call.name} after {tool.timeout_s:g} s"
+            )
         elif task.cancelled():
             problem = f"'{call.name}' was interrupted by a stop."
+            self._reporter.report(IntelligenceWarning.MotionInterrupted, call.name)
         elif task.exception() is not None:
             # A broken tool must not take the conversation down.
-            log.error("Tool %s failed", call.name, exc_info=task.exception())
+            self._reporter.report(IntelligenceError.ToolFailed, call.name, task.exception())
             problem = f"'{call.name}' failed: {task.exception()}"
         elif moves and self._stops != stops_before:
             problem = f"'{call.name}' was overtaken by a stop."
+            self._reporter.report(IntelligenceWarning.MotionInterrupted, call.name)
 
         if problem is None:
             data = task.result()
@@ -232,9 +247,10 @@ class ToolRegistry:
                 if isinstance(data, dict) and data.get("ok") is True:
                     return True, data
                 problem = f"the robot answered {data}"
+        self._reporter.report(IntelligenceCritical.StopNotConfirmed, problem)
         if self._emergency is None:
             self._emergency = "MILO did not confirm that it stopped."
-        log.critical("Stop not confirmed: %s. Emergency Stop is active.", problem)
+            self._reporter.report(IntelligenceCritical.EmergencyStopActivated, self._emergency)
         return False, {
             "ok": False,
             "error": f"The stop was not confirmed: {problem}.",
