@@ -28,6 +28,24 @@ reach around any of that.
 One command skips the model entirely. A spoken or typed "MILO, stop" runs the
 `stop` tool straight away, so stopping never waits on a network.
 
+## When a movement goes wrong
+
+A timeout only ends our waiting. The robot may already have the goal and be
+driving. So:
+
+- A motion tool that times out, fails or is cancelled is always followed by a stop.
+- If the robot does not confirm a stop, after two tries, Emergency Stop turns on.
+- While Emergency Stop is active, every motion tool is refused except `stop`.
+- Only a person can release it. The model has no tool for that.
+- A motion tool cannot be registered without saying how to stop it.
+
+These checks protect against mistakes in this process. They are not enough on
+their own: this process can crash, and the app can drive MILO without it. The
+robot has to enforce the same rules, listed on `RobotLink` in `tools/motion.py`.
+Nothing on `main` accepts goals yet, so **do not connect a real `RobotLink`
+until the robot side does this.** `tests/test_motion_safety.py` shows the
+expected behavior.
+
 ## Run the tests
 
 Python 3.10 or newer, nothing to install.
@@ -91,6 +109,11 @@ speech ends.
 
 ## Needed from the rest of the system
 
+- **Emergency Stop on the robot.** The drive arbiter is the last step before the
+  wheels, so that is where it belongs: while it is on, no command gets through,
+  manual or autonomous, until a person releases it. The 200 ms watchdog does not
+  cover this, because navigation keeps sending fresh commands while it works on
+  a goal.
 - **Queued delivery on the bus.** Subscriptions keep only the newest pending
   message. That suits camera frames, but a goal or a stop must never be
   replaced by a later message before it is handled.

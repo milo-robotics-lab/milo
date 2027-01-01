@@ -7,11 +7,17 @@ manual driving from the app overrides them in DriveCommandArbiter, and the
 200 ms drive watchdog stops the wheels if commands stop arriving. Those
 protections live below this layer and the model cannot reach around them.
 
+The watchdog does not cover everything. While navigation is still working on a
+goal it keeps sending fresh commands, so a goal we have given up on has to be
+taken back with a stop. ToolRegistry does that; RobotLink lists what the robot
+must do for itself.
+
 StubRobotLink stands in until the bridge exists. It records goals and moves nothing.
 """
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -24,9 +30,25 @@ STOP_TOOL = "stop"
 class RobotGoal:
     kind: str
     params: dict[str, Any] = field(default_factory=dict)
+    # Increases with every goal and stop, so the robot can tell which came first.
+    sequence: int = 0
 
 
 class RobotLink(Protocol):
+    """The way to the robot. Whatever is on the other end must, by itself and
+    whatever this process does:
+
+    1. Refuse every goal except "stop" while Emergency Stop is active, with
+       {"ok": False, "emergency_stop": True}. The app and the C++ side can turn it
+       on without this process knowing.
+    2. Drop a goal whose sequence is lower than that of a stop it has seen. A goal
+       delayed on the way must not restart a robot that was told to stop.
+    3. Answer "stop" with {"ok": True} only once the current goal is cancelled.
+    4. Stop if this process goes silent while a goal of its is running.
+
+    StubRobotLink does 1 to 3, so tests run against the same rules.
+    """
+
     async def send_goal(self, goal: RobotGoal) -> dict[str, Any]: ...
 
     async def status(self) -> dict[str, Any]: ...
@@ -37,8 +59,16 @@ class StubRobotLink:
 
     def __init__(self) -> None:
         self.goals: list[RobotGoal] = []
+        self.emergency_stop = False
+        self._last_stop = -1
 
     async def send_goal(self, goal: RobotGoal) -> dict[str, Any]:
+        if goal.kind == STOP_TOOL:
+            self._last_stop = max(self._last_stop, goal.sequence)
+        elif self.emergency_stop:
+            return {"ok": False, "emergency_stop": True, "error": "Emergency Stop is active."}
+        elif goal.sequence < self._last_stop:
+            return {"ok": False, "error": "MILO was told to stop after this goal was sent."}
         self.goals.append(goal)
         return {
             "ok": True,
@@ -48,18 +78,32 @@ class StubRobotLink:
 
     async def status(self) -> dict[str, Any]:
         last = self.goals[-1].kind if self.goals else None
-        return {"ok": True, "simulated": True, "connected": False, "last_goal": last}
+        return {
+            "ok": True,
+            "simulated": True,
+            "connected": False,
+            "last_goal": last,
+            "emergency_stop": self.emergency_stop,
+        }
 
 
 def register_motion_tools(registry: ToolRegistry, link: RobotLink) -> None:
+    sequence = itertools.count(1)
+
     def goal(kind: str):
         async def handler(arguments: dict[str, Any]) -> dict[str, Any]:
-            return await link.send_goal(RobotGoal(kind, arguments))
+            return await link.send_goal(RobotGoal(kind, arguments, next(sequence)))
 
         return handler
 
+    async def safe_stop() -> dict[str, Any]:
+        return await link.send_goal(RobotGoal(STOP_TOOL, {}, next(sequence)))
+
     async def status(_: dict[str, Any]) -> dict[str, Any]:
-        return await link.status()
+        data = dict(await link.status())
+        if registry.emergency is not None:
+            data.update(emergency_stop=True, emergency_reason=registry.emergency)
+        return data
 
     no_arguments = {"type": "object", "properties": {}}
 
@@ -78,6 +122,7 @@ def register_motion_tools(registry: ToolRegistry, link: RobotLink) -> None:
             handler=goal("go_to_room"),
             kind="motion",
             timeout_s=5.0,
+            safe_stop=safe_stop,
         )
     )
     registry.register(
@@ -88,6 +133,7 @@ def register_motion_tools(registry: ToolRegistry, link: RobotLink) -> None:
             handler=goal("come_here"),
             kind="motion",
             timeout_s=5.0,
+            safe_stop=safe_stop,
         )
     )
     registry.register(
@@ -106,6 +152,7 @@ def register_motion_tools(registry: ToolRegistry, link: RobotLink) -> None:
             handler=goal("follow"),
             kind="motion",
             timeout_s=5.0,
+            safe_stop=safe_stop,
         )
     )
     registry.register(
@@ -113,15 +160,16 @@ def register_motion_tools(registry: ToolRegistry, link: RobotLink) -> None:
             name=STOP_TOOL,
             description="Stop moving immediately and cancel the current goal.",
             parameters=no_arguments,
-            handler=goal("stop"),
+            handler=goal(STOP_TOOL),
             kind="motion",
-            timeout_s=2.0,
+            safe_stop=safe_stop,
+            stops_motion=True,
         )
     )
     registry.register(
         Tool(
             name="get_robot_status",
-            description="Report whether MILO is connected, moving, and what it is doing.",
+            description="Report whether MILO is connected, moving, in Emergency Stop, and what it is doing.",
             parameters=no_arguments,
             handler=status,
             kind="read",

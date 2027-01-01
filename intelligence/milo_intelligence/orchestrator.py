@@ -161,9 +161,22 @@ class Orchestrator:
 
             self.history.append(AssistantMessage("".join(said), tuple(calls)))
             # One at a time and in order: these can be physical actions.
-            outcomes = [await self._tools.execute(call) for call in calls]
+            outcomes = await self._run_calls(calls)
             result.tool_results += outcomes
             self.history.append(ToolResultsMessage(tuple(outcomes)))
+
+    async def _run_calls(self, calls: list[ToolCall]) -> list[ToolResult]:
+        outcomes: list[ToolResult] = []
+        for call in calls:
+            stopped = any(o.data.get("safety_stop") for o in outcomes)
+            if stopped and self._tools.moves(call.name):
+                # "Go to the kitchen, then follow the dog": if the first went
+                # wrong, do not set off on the second.
+                error = "Not run: an earlier movement in this reply ended in a safety stop."
+                outcomes.append(ToolResult(call.id, call.name, False, {"error": error}))
+            else:
+                outcomes.append(await self._tools.execute(call))
+        return outcomes
 
     # -- Spoken requests ----------------------------------------------------- #
 
