@@ -1,0 +1,70 @@
+name: ${COMPOSE_PROJECT_NAME:-milo-dev}
+
+x-log: &log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  milo-monitor:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.monitor
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace:ro
+      - ../../logs/${MILO_ENV}:/workspace/logs/${MILO_ENV}
+      - /var/run/docker.sock:/var/run/docker.sock
+    command:
+      - python3
+      - /workspace/docker/logging/monitor_logs.py
+      - --compose
+      - /workspace/docker/dev/compose.dev.yaml
+      - --env-file
+      - /workspace/docker/dev/config.env
+      - --output
+      - /workspace/logs/dev/milo.log
+      - --ready-file
+      - /tmp/milo-monitor.ready
+    restart: on-failure:3
+    stop_grace_period: ${MILO_STOP_GRACE:-20}s
+    logging: *log
+    
+  milo-core:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.dev
+      target: core
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: ["/bin/sh", "-lc", "exec ${MILO_CORE_COMMAND:?Set MILO_CORE_COMMAND in docker/dev/.env}"]
+    logging: *log
+    restart: on-failure:3
+
+  milo-vision:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.dev
+      target: vision
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    command: ["/bin/sh", "-lc", "exec ${MILO_VISION_COMMAND:?Set MILO_VISION_COMMAND in docker/dev/.env}"]
+    logging: *log
+    restart: on-failure:3
+
+  milo-intelligence:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.dev
+      target: core
+    working_dir: /workspace
+    volumes:
+      - ../..:/workspace
+    environment:
+      PYTHONPATH: /workspace
+    command: ["/bin/sh", "-lc", "exec ${MILO_INTELLIGENCE_COMMAND:?Set MILO_INTELLIGENCE_COMMAND}"]
+    logging: *log
+    restart: on-failure:3

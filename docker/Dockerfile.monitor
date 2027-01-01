@@ -1,0 +1,10 @@
+# syntax=docker/dockerfile:1
+# MILO log monitoring container
+
+FROM docker:cli
+
+RUN apk add --no-cache python3
+
+WORKDIR /workspace
+
+CMD ["python3", "/workspace/docker/logging/monitor_logs.py"]
